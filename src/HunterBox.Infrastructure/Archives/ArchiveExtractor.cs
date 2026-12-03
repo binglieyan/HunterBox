@@ -17,8 +17,8 @@ namespace HunterBox.Infrastructure.Archives;
 /// <remarks>
 /// <para>支持：按魔数探测格式（不依赖扩展名）、GBK(936) 文件名编码、
 /// 按文件名「解压码/密码」猜密码、递归解压嵌套压缩包、进度回调与取消。</para>
-/// <para>RAR5 解压字典上限在首次构造时统一设为 256 MB（SharpCompress 默认 64 MB）：
-/// WinRAR 7 重打包常用 128 MB 字典；超过上限的归档会给出中文提示，建议手动解压或改用 ZIP/7z。</para>
+/// <para>RAR5 与 7z 系（LZMA/LZMA2/PPMd）解压字典上限统一设为 1 GB（SharpCompress 默认 64 MB）：
+/// WinRAR 7 与常见重打包会用到较大字典；超过上限的归档会给出中文提示，建议手动解压或改用 ZIP/7z。</para>
 /// <para>每个条目都会先经过 <see cref="BoxPaths.NormalizeRelative"/> 与
 /// <see cref="BoxPaths.ResolveInside"/>：越界/非法条目转成 <see cref="InvalidDataException"/>，不做静默跳过；
 /// 底层读写失败保持原异常类型（<see cref="IOException"/> / <see cref="UnauthorizedAccessException"/>）。</para>
@@ -27,16 +27,19 @@ public sealed class ArchiveExtractor : IArchiveExtractor
 {
     private const int BufferSize = FileCopyBuffer.Size;
 
-    /// <summary>RAR5 解压字典上限：256 MB。</summary>
-    internal const long Rar5DictionaryLimitBytes = 256L << 20;
+    /// <summary>RAR5 与 7z 系解码器的字典上限：1 GB。</summary>
+    internal const long DictionaryLimitBytes = 1L << 30;
 
     private static readonly Lazy<Encoding> ArchiveDefaultEncoding = new(CreateArchiveEncoding);
 
     static ArchiveExtractor()
     {
         // SharpCompress 要求字典上限在应用启动时一次性配置、进程级生效；
-        // 首次使用解压器时写入，避免每次解压都重复改动静态状态。
-        DictionarySizeLimits.Rar5 = Rar5DictionaryLimitBytes;
+        // 首次使用解压器时写入，统一覆盖 RAR5 与 7z 使用的 LZMA/LZMA2/PPMd。
+        DictionarySizeLimits.Rar5 = DictionaryLimitBytes;
+        DictionarySizeLimits.Lzma = DictionaryLimitBytes;
+        DictionarySizeLimits.Lzma2 = DictionaryLimitBytes;
+        DictionarySizeLimits.Ppmd = DictionaryLimitBytes;
     }
 
     private readonly IAppLogger _logger;
@@ -254,45 +257,40 @@ public sealed class ArchiveExtractor : IArchiveExtractor
 
             // 整个压缩包共用一个分块缓冲，而不是每个条目都 new 一次（P-05）。
             byte[] buffer = new byte[BufferSize];
-            foreach (IArchiveEntry entry in entries)
+            if (archive.Type == ArchiveType.SevenZip)
             {
-                options.CancellationToken.ThrowIfCancellationRequested();
-                if (entry.IsDirectory || string.IsNullOrWhiteSpace(entry.Key))
+                // 7z 默认固实：逐条目随机打开会从固实块开头重新解压，文件越多越慢（O(n²)）。
+                // ExtractAllEntries 按顺序一次解完，避免重复解码。
+                using IReader reader = archive.ExtractAllEntries();
+                while (reader.MoveToNextEntry())
                 {
-                    continue;
-                }
+                    options.CancellationToken.ThrowIfCancellationRequested();
+                    if (reader.Entry.IsDirectory || string.IsNullOrWhiteSpace(reader.Entry.Key))
+                    {
+                        continue;
+                    }
 
-                string relative = SafeKey(entry.Key, rootFull);
-                if (!extractedKeys.Add(relative))
+                    using Stream stream = reader.OpenEntryStream();
+                    done = ExtractEntry(
+                        stream, reader.Entry.Key, rootFull, extractedKeys, createdDirectories,
+                        total, done, buffer, progress, budget, options.CancellationToken, extracted);
+                }
+            }
+            else
+            {
+                foreach (IArchiveEntry entry in entries)
                 {
-                    // 大小写不同/重复的条目会映射到同一个落盘路径；静默覆盖等于丢文件。
-                    throw new InvalidDataException($"压缩包内存在大小写冲突或重复条目，无法安全解压：{entry.Key}");
-                }
+                    options.CancellationToken.ThrowIfCancellationRequested();
+                    if (entry.IsDirectory || string.IsNullOrWhiteSpace(entry.Key))
+                    {
+                        continue;
+                    }
 
-                // relative 已规范化且不越界，这里只需拼出绝对路径，不再重复规范化（P-07）。
-                string target = BoxPaths.ResolveInsideNormalized(rootFull, relative);
-                string? parent = Path.GetDirectoryName(target);
-                if (!string.IsNullOrEmpty(parent) && createdDirectories.Add(parent))
-                {
-                    Directory.CreateDirectory(parent);
+                    using Stream stream = entry.OpenEntryStream();
+                    done = ExtractEntry(
+                        stream, entry.Key, rootFull, extractedKeys, createdDirectories,
+                        total, done, buffer, progress, budget, options.CancellationToken, extracted);
                 }
-
-                using (Stream stream = entry.OpenEntryStream())
-                using (FileStream file = File.Create(target))
-                {
-                    done = CopyWithProgress(
-                        stream,
-                        file,
-                        entry.Key,
-                        total,
-                        done,
-                        buffer,
-                        progress,
-                        budget,
-                        options.CancellationToken);
-                }
-
-                extracted.Add(relative);
             }
 
             // total=0（条目大小未知/全为空文件）时不会自然到达 100%，补一次完成事件。
@@ -306,6 +304,67 @@ public sealed class ArchiveExtractor : IArchiveExtractor
         }
 
         return extracted;
+    }
+
+    /// <summary>解出一个条目：校验路径、建父目录、写文件并累计进度；返回新的已写入字节数。</summary>
+    /// <param name="source">条目内容流（由调用方负责释放）。</param>
+    /// <param name="entryKey">压缩包内的条目路径。</param>
+    /// <param name="rootFull">已规范化的产物根目录。</param>
+    /// <param name="extractedKeys">已解出路径集合，用于拒绝大小写冲突/重复条目。</param>
+    /// <param name="createdDirectories">已创建目录集合，避免重复创建。</param>
+    /// <param name="total">解压前统计的声明总字节数。</param>
+    /// <param name="done">已写入字节数。</param>
+    /// <param name="buffer">共享分块缓冲。</param>
+    /// <param name="progress">进度节流器。</param>
+    /// <param name="budget">共享字节预算。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="extracted">解出路径清单（小写、正斜杠）。</param>
+    /// <returns>累计写入字节数。</returns>
+    private static long ExtractEntry(
+        Stream source,
+        string entryKey,
+        string rootFull,
+        HashSet<string> extractedKeys,
+        HashSet<string> createdDirectories,
+        long total,
+        long done,
+        byte[] buffer,
+        ThrottledProgress progress,
+        ExtractionBudget budget,
+        CancellationToken cancellationToken,
+        List<string> extracted)
+    {
+        string relative = SafeKey(entryKey, rootFull);
+        if (!extractedKeys.Add(relative))
+        {
+            // 大小写不同/重复的条目会映射到同一个落盘路径；静默覆盖等于丢文件。
+            throw new InvalidDataException($"压缩包内存在大小写冲突或重复条目，无法安全解压：{entryKey}");
+        }
+
+        // relative 已规范化且不越界，这里只需拼出绝对路径，不再重复规范化（P-07）。
+        string target = BoxPaths.ResolveInsideNormalized(rootFull, relative);
+        string? parent = Path.GetDirectoryName(target);
+        if (!string.IsNullOrEmpty(parent) && createdDirectories.Add(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        using (FileStream file = File.Create(target))
+        {
+            done = CopyWithProgress(
+                source,
+                file,
+                entryKey,
+                total,
+                done,
+                buffer,
+                progress,
+                budget,
+                cancellationToken);
+        }
+
+        extracted.Add(relative);
+        return done;
     }
 
     private static long CopyWithProgress(

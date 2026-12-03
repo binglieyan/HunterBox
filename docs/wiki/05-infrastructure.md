@@ -128,9 +128,10 @@ public sealed class ArchiveExtractor : IArchiveExtractor
 - GBK(936) 文件名编码兜底；
 - 密码：`options.Password` 优先，否则按文件名「解压码/密码」猜；
 - 递归解压嵌套压缩包，默认最大深度 3（防压缩炸弹）；
-- RAR5 解压字典上限 256 MB（首次构造 `ArchiveExtractor` 时设置 SharpCompress 的
-  `DictionarySizeLimits.Rar5`，进程级生效）；超限归档抛出带中文说明的 `InvalidDataException`，
-  提示改用 ZIP/7z 或手动解压；上限不取 1 GB 是为保留对伪造超大字典（内存炸弹）的防护；
+- 7z 归档统一走 `ExtractAllEntries()` 顺序解压（固实归档尤其需要），避免逐条目随机打开时从固实块开头重复解码（条目越多越慢）；
+- RAR5 与 7z（LZMA/LZMA2/PPMd）解压字典上限 1 GB（首次构造 `ArchiveExtractor` 时设置 SharpCompress 的
+  `DictionarySizeLimits.Rar5`/`Lzma`/`Lzma2`/`Ppmd`，进程级生效）；超限归档抛出带中文说明的
+  `InvalidDataException`，提示改用 ZIP 或手动解压；
 - 进度回调按「百分比变化或距上次 ≥100ms」节流，结束后补一次完成事件；
 - 每个条目经 `BoxPaths.NormalizeRelative` + `ResolveInside`，越界直接抛 `InvalidDataException`；
   条目大小写冲突、重复条目也拒绝；

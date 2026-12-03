@@ -10,13 +10,17 @@ public class ArchiveDictionaryLimitTests
 {
     private const string Archive128Mb = "TestData/rar5-dictionary-128m.rar";
     private const string Archive512Mb = "TestData/rar5-dictionary-512m.rar";
+    private const string Archive2048Mb = "TestData/rar5-dictionary-2048m.rar";
 
     [Fact]
-    public void Extractor_CreatesInstance_SetsRar5DictionaryLimitTo256Mb()
+    public void Extractor_CreatesInstance_SetsDictionaryLimitsTo1Gb()
     {
         _ = new ArchiveExtractor();
 
-        Assert.Equal(256L << 20, DictionarySizeLimits.Rar5);
+        Assert.Equal(1L << 30, DictionarySizeLimits.Rar5);
+        Assert.Equal(1L << 30, DictionarySizeLimits.Lzma);
+        Assert.Equal(1L << 30, DictionarySizeLimits.Lzma2);
+        Assert.Equal(1L << 30, DictionarySizeLimits.Ppmd);
     }
 
     [Fact]
@@ -33,19 +37,46 @@ public class ArchiveDictionaryLimitTests
     }
 
     [Fact]
-    public void Extract_Rar5ArchiveWith512MbDictionary_ThrowsFriendlyLimitError()
+    public void Extract_Rar5ArchiveWith512MbDictionary_Succeeds()
     {
         using TempDir temp = TempDir.Create();
         string archive = CopyFixture(temp, Archive512Mb);
+        string destination = temp.Dir("out");
+
+        IReadOnlyList<string> files = new ArchiveExtractor().Extract(archive, destination);
+
+        Assert.Contains("data-256m.bin", files);
+        Assert.Equal(256L * 1024 * 1024, new FileInfo(Path.Combine(destination, "data-256m.bin")).Length);
+    }
+
+    [Fact]
+    public void Extract_Rar5ArchiveWith2GbDictionary_ThrowsFriendlyLimitError()
+    {
+        using TempDir temp = TempDir.Create();
+        string archive = CopyFixture(temp, Archive2048Mb);
 
         InvalidDataException ex = Assert.Throws<InvalidDataException>(
             () => new ArchiveExtractor().Extract(archive, temp.Dir("out")));
 
         Assert.Contains("RAR5", ex.Message);
-        Assert.Contains("512 MB", ex.Message);
-        Assert.Contains("256 MB", ex.Message);
+        Assert.Contains("2 GB", ex.Message);
+        Assert.Contains("1 GB", ex.Message);
         Assert.Contains("手动解压", ex.Message);
         Assert.DoesNotContain("损坏", ex.Message);
+    }
+
+    [Fact]
+    public void DictionaryLimitMessage_Lzma2Over1Gb_ReportsChineseLimit()
+    {
+        InvalidFormatException ex = new(
+            "LZMA2 dictionary history needs at least 2147483648 bytes, exceeding the configured limit of 1073741824 bytes.");
+
+        bool recognized = ArchiveFailureMessage.TryDescribeDictionaryLimit(ex, out string description);
+
+        Assert.True(recognized);
+        Assert.Contains("LZMA2", description);
+        Assert.Contains("2 GB", description);
+        Assert.Contains("1 GB", description);
     }
 
     [Fact]

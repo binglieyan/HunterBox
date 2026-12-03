@@ -6,7 +6,7 @@
 |---|---|---|
 | Domain 纯逻辑 | 纯单测，假指纹/假上下文 | 无磁盘、无第三方依赖，覆盖边界与冲突 |
 | Application 用例 | 临时目录集成测试 | 真解压、真复制、真备份还原、真 pak 计划 |
-| Infrastructure | 临时目录 + 真实 zip/pak 读写 | 覆盖损坏恢复、迁移、并发、日志 |
+| Infrastructure | 临时目录 + 真实 zip/7z/rar/pak 读写 | 覆盖损坏恢复、迁移、并发、日志 |
 | 安全 / 多游戏 | 跨游戏隔离矩阵、P0 回归 | 勾选回滚、清理范围、FOMOD 越界、索引损坏、pak 哈希 |
 | UI | 手动验收 + 运行期证据 | 截图/UI Automation 保存在本地验收目录 |
 
@@ -16,8 +16,8 @@
 dotnet test HunterBox.slnx -c Release
 ```
 
-当前 161 个测试源文件、`[Fact]` 1195 / `[Theory]` 63 / 派生 `[Fact]` 78（共 1336 个测试方法）；
-当前版本 v1.5.207 的运行计数不再写入仓库文档（CHANGELOG 已移除），需要时直接看 `dotnet test` 输出。
+当前 162 个测试源文件、`[Fact]` 1198 / `[Theory]` 63 / 派生 `[Fact]` 78（共 1339 个测试方法）；
+当前版本 v1.5.3 的运行计数不再写入仓库文档（CHANGELOG 已移除），需要时直接看 `dotnet test` 输出。
 
 ## 2. 测试支撑设施
 
@@ -31,7 +31,8 @@ dotnet test HunterBox.slnx -c Release
 | `TestSupport/FakeModStore.cs` | 内存 `IModStore`，用于不落盘的用例 |
 | `TestSupport/ZipBuilder.cs` | 构造 zip；`Create` / `CreateAt` |
 | `ZipTestTools.cs` | 从字节建 zip、GBK 条目名重写、加密 zip、CRC32 |
-| `TestData/*.rar` | WinRAR 7 生成的 RAR5 128/512 MB 字典夹具，用于字典上限与中文提示回归 |
+| `TestData/*.rar` | WinRAR 7 生成的 RAR5 128/512/2048 MB 字典夹具，用于字典上限与中文提示回归 |
+| `TestData/sevenzip-solid-2000.7z` | 2000 个文件的固实 7z 夹具，用于顺序解压与性能回归 |
 | `TestSupport/PakCodecTestTools.cs` | 构造 v2/v4 pak、TOC 密钥块、TOC 加密、资源加密、DEFLATE、条目读取、包头解析 |
 | `PakCodecTestTools.HashPath` | 复用生产 `PakPathHasher.HashPath` 计算测试哈希 |
 | `TestSupport/SourceLineEndingChecks.cs` | 行尾判定（混合 CRLF/LF、尾随换行/空行）与 `FindNonCrlfFiles` 文件集合过滤；C#/XAML 与仓库级行尾门禁共用 |
@@ -166,6 +167,7 @@ dotnet test HunterBox.slnx -c Release
 | `CorruptFileQuarantineTests` | 损坏文件隔离：按文件名时间戳保留、keep 计入上限 |
 | `SingleInstanceGuardTests` | 互斥体名字/Get/Dispose |
 | `ArchiveExtractorTests`、`ArchiveExtractorFormatTests`、`ArchiveExtractorProgressTests`、`ArchiveDictionaryLimitTests` | 解压格式/嵌套/编码/加密/进度/越界/字典上限与中文提示 |
+| `SevenZipSolidExtractionTests` | 固实 7z 顺序解压与 2000 条目性能回归 |
 | `SettingsPortTests` | `ISettings` 端口契约 |
 
 ### Infrastructure：pak

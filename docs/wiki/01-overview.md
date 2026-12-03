@@ -39,7 +39,7 @@ pak 编号以实际扫描结果为准：会扫描游戏根目录与 `pak_mods` �
 | Windows App SDK | 2.7.0 | 同上 |
 | 解压 | SharpCompress 0.50.9 | [HunterBox.Infrastructure.csproj](../../src/HunterBox.Infrastructure/HunterBox.Infrastructure.csproj) |
 | 测试 | xUnit 2.9.3 + Microsoft.NET.Test.Sdk 17.14.1 | [HunterBox.Tests.csproj](../../tests/HunterBox.Tests/HunterBox.Tests.csproj) |
-| 产品版本 | `1.5.207`（窗口标题 `HunterBox v1.5.207 - <游戏名>`） | `HunterBox.App.csproj` 的 `Version` |
+| 产品版本 | `1.5.3`（窗口标题 `HunterBox v1.5.3 - <游戏名>`） | `HunterBox.App.csproj` 的 `Version` |
 | 公共工程约束 | `Nullable`、`ImplicitUsings`、`TreatWarningsAsErrors`、`InvariantGlobalization` | [Directory.Build.props](../../Directory.Build.props) |
 | 文档约束 | 四个项目开启 `GenerateDocumentationFile`：public 成员缺 XML 注释即编译失败（CS1591） | 各 `.csproj` |
 

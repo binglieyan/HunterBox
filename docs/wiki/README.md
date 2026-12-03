@@ -1,6 +1,6 @@
 ﻿# HunterBox Code Wiki
 
-> 代码基线：`v1.5.207`（版本号定义在 [HunterBox.App.csproj](../../src/HunterBox.App/HunterBox.App.csproj)）。
+> 代码基线：`v1.5.3`（版本号定义在 [HunterBox.App.csproj](../../src/HunterBox.App/HunterBox.App.csproj)）。
 > 本 Wiki 面向**维护者/评审者**，从代码结构出发说明项目如何组织、每个模块负责什么、关键类型与函数如何协作、如何构建与运行。
 > 行为细节以 [SPEC.md](../SPEC.md) 为准，架构决策以 [ARCHITECTURE.md](../ARCHITECTURE.md) 为准，pak 格式与改写能力以 [PAK.md](../PAK.md) 为准。
 

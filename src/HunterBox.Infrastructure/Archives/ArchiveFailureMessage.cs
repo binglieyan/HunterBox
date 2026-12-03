@@ -63,15 +63,18 @@ internal static class ArchiveFailureMessage
             : exception.Message;
 
     private static string FormatDescription(string format, string sizeBytes, string maximumBytes) =>
-        $"{format} 字典 {FormatMegabytes(sizeBytes)}，超过内置上限 {FormatMegabytes(maximumBytes)}";
+        $"{format} 字典 {FormatSize(sizeBytes)}，超过内置上限 {FormatSize(maximumBytes)}";
 
-    private static string FormatMegabytes(string rawBytes)
+    private static string FormatSize(string rawBytes)
     {
         if (!long.TryParse(rawBytes, NumberStyles.None, CultureInfo.InvariantCulture, out long bytes))
         {
             return rawBytes + " 字节";
         }
 
-        return (bytes / 1048576d).ToString("0.#", CultureInfo.InvariantCulture) + " MB";
+        const double Mebibyte = 1048576d;
+        return bytes >= 1024 * Mebibyte
+            ? (bytes / (1024 * Mebibyte)).ToString("0.#", CultureInfo.InvariantCulture) + " GB"
+            : (bytes / Mebibyte).ToString("0.#", CultureInfo.InvariantCulture) + " MB";
     }
 }
