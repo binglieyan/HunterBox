@@ -86,7 +86,7 @@
 | 命名空间 | 主要内容 | 说明 |
 |---|---|---|
 | `.Storage` | `ModRepository` | `Mods/index.json` 持久化：SchemaVersion、NextId 高水位、原子写、`.bak`、损坏保留、旧数组格式兼容、按游戏查询/重排/归属 |
-| `.Archives` | `ArchiveExtractor` | SharpCompress 实现：按魔数解 zip/7z/rar/tar/gz 等、GBK 编码、密码猜测、嵌套解压、进度、zip-slip 防护 |
+| `.Archives` | `ArchiveExtractor`、`ArchiveFailureMessage` | SharpCompress 实现：按魔数解 zip/7z/rar/tar/gz 等、GBK 编码、密码猜测、嵌套解压、进度、zip-slip 防护；RAR5 字典上限 256 MB，超限给出中文提示 |
 | `.Settings` | `IniSettings` | `hunterbox.ini` 读写：`[settings]`/`[<gameId>]`、旧键别名、原子写、损坏降级（旧 `sjmodbox.ini` 迁移在 `.Migration`） |
 | `.Paks` | `RePakReader`、`RePakEntryReader`（测试工具）、`RePakWriter`（测试工具）、`RePakRenamer`、`Murmur3`、`PakPathHasher`、`FileContentFingerprint`、`EmbeddedPakNameIndex` | RE PAK v2/v4 解析、TOC 哈希改名、路径哈希、内容指纹、内嵌荒野路径清单；条目读取/等长写回仅作为测试校验工具 |
 | `.Mods` | `EmbeddedNameTables`、`ModelCatalog`、`ModelNameResolver` | 内嵌名称表加载、荒野模型候选目录、路径→可读名字 |
@@ -127,7 +127,7 @@
 - 重点回归：P0 安全（勾选回滚/清理范围/跨游戏隔离/FOMOD 越界/索引损坏/pak TOC 哈希）、安装原子性、
   pak 编号稳定性、模型身份与加密 pak 拒绝、INI 迁移、存档管理、丢弃旧数据迁移。
 - 门禁脚本一致性：构建后与 VSTest 前比较源码与部署副本的 SHA-256，缺失或漂移直接失败。
-- 测试方法规模由源码统计（`[Fact]` 1191 / `[Theory]` 63 / 派生 `[Fact]` 78，共 1332 个测试方法）；运行计数以 `dotnet test HunterBox.slnx -c Release` 输出为准，当前版本 v1.5.207 不再写入仓库文档。
+- 测试方法规模由源码统计（`[Fact]` 1195 / `[Theory]` 63 / 派生 `[Fact]` 78，共 1336 个测试方法）；运行计数以 `dotnet test HunterBox.slnx -c Release` 输出为准，当前版本 v1.5.207 不再写入仓库文档。
 
 ## 4. 关键流程
 

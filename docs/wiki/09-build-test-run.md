@@ -51,8 +51,8 @@ dotnet test HunterBox.slnx -c Release -p:Platform=x64
 ```
 
 - 测试工程：[tests/HunterBox.Tests](../../tests/HunterBox.Tests)，xUnit，目标 `net10.0`。
-- 当前规模：160 个测试源文件、`[Fact]` 1191 / `[Theory]` 63 / 派生 `[Fact]` 78
-  （`SourceTreeFact` 46、`FileSymlinkFact` 4、`DirectoryLinkFact` 10、`AclFact` 10、`FileAclFact` 1、`DirectoryAttributeAclFact` 3、`LongPathFact` 2、`SourceTreeDirectoryLinkFact` 2），共 1332 个测试方法；
+- 当前规模：161 个测试源文件、`[Fact]` 1195 / `[Theory]` 63 / 派生 `[Fact]` 78
+  （`SourceTreeFact` 46、`FileSymlinkFact` 4、`DirectoryLinkFact` 10、`AclFact` 10、`FileAclFact` 1、`DirectoryAttributeAclFact` 3、`LongPathFact` 2、`SourceTreeDirectoryLinkFact` 2），共 1336 个测试方法；
   `[Theory]` 展开后的用例数、单次运行的通过/跳过数不再写入仓库文档（CHANGELOG 已移除），
   需要时直接看 `dotnet test` 输出（跳过的是本机无符号链接/ACL 权限的用例）；全量墙钟约 11–18 秒（随冷热启动波动），
   其中 `VerifyTestCountsScriptTests` 因类内串行执行多次 msbuild 冷启动常成为最长路径，

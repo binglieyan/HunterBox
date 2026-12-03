@@ -46,6 +46,8 @@
   <ItemGroup>
     <!-- 脚本随测试输出部署，脚本用例不再依赖源码树。 -->
     <None Include="..\..\tools\verify-test-counts.ps1" Link="tools\verify-test-counts.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <!-- RAR5 大字典夹具由 WinRAR 7 生成，只随测试输出部署，不进入产品发布。 -->
+    <None Update="TestData\**\*.rar" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

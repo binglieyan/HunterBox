@@ -16,7 +16,7 @@
 dotnet test HunterBox.slnx -c Release
 ```
 
-当前 160 个测试源文件、`[Fact]` 1191 / `[Theory]` 63 / 派生 `[Fact]` 78（共 1332 个测试方法）；
+当前 161 个测试源文件、`[Fact]` 1195 / `[Theory]` 63 / 派生 `[Fact]` 78（共 1336 个测试方法）；
 当前版本 v1.5.207 的运行计数不再写入仓库文档（CHANGELOG 已移除），需要时直接看 `dotnet test` 输出。
 
 ## 2. 测试支撑设施
@@ -31,6 +31,7 @@ dotnet test HunterBox.slnx -c Release
 | `TestSupport/FakeModStore.cs` | 内存 `IModStore`，用于不落盘的用例 |
 | `TestSupport/ZipBuilder.cs` | 构造 zip；`Create` / `CreateAt` |
 | `ZipTestTools.cs` | 从字节建 zip、GBK 条目名重写、加密 zip、CRC32 |
+| `TestData/*.rar` | WinRAR 7 生成的 RAR5 128/512 MB 字典夹具，用于字典上限与中文提示回归 |
 | `TestSupport/PakCodecTestTools.cs` | 构造 v2/v4 pak、TOC 密钥块、TOC 加密、资源加密、DEFLATE、条目读取、包头解析 |
 | `PakCodecTestTools.HashPath` | 复用生产 `PakPathHasher.HashPath` 计算测试哈希 |
 | `TestSupport/SourceLineEndingChecks.cs` | 行尾判定（混合 CRLF/LF、尾随换行/空行）与 `FindNonCrlfFiles` 文件集合过滤；C#/XAML 与仓库级行尾门禁共用 |
@@ -164,7 +165,7 @@ dotnet test HunterBox.slnx -c Release
 | `SystemFileSystemTests` | `IFileSystem` 实现：删除/链接防护/属性/枚举/目录元数据与长路径 |
 | `CorruptFileQuarantineTests` | 损坏文件隔离：按文件名时间戳保留、keep 计入上限 |
 | `SingleInstanceGuardTests` | 互斥体名字/Get/Dispose |
-| `ArchiveExtractorTests`、`ArchiveExtractorFormatTests`、`ArchiveExtractorProgressTests` | 解压格式/嵌套/编码/加密/进度/越界 |
+| `ArchiveExtractorTests`、`ArchiveExtractorFormatTests`、`ArchiveExtractorProgressTests`、`ArchiveDictionaryLimitTests` | 解压格式/嵌套/编码/加密/进度/越界/字典上限与中文提示 |
 | `SettingsPortTests` | `ISettings` 端口契约 |
 
 ### Infrastructure：pak

@@ -108,7 +108,8 @@ public void Save();
 
 ## 3. `Archives`：ArchiveExtractor
 
-文件：[ArchiveExtractor.cs](../../src/HunterBox.Infrastructure/Archives/ArchiveExtractor.cs)。
+文件：[ArchiveExtractor.cs](../../src/HunterBox.Infrastructure/Archives/ArchiveExtractor.cs)、
+[ArchiveFailureMessage.cs](../../src/HunterBox.Infrastructure/Archives/ArchiveFailureMessage.cs)。
 
 ```csharp
 public sealed class ArchiveExtractor : IArchiveExtractor
@@ -127,13 +128,16 @@ public sealed class ArchiveExtractor : IArchiveExtractor
 - GBK(936) 文件名编码兜底；
 - 密码：`options.Password` 优先，否则按文件名「解压码/密码」猜；
 - 递归解压嵌套压缩包，默认最大深度 3（防压缩炸弹）；
+- RAR5 解压字典上限 256 MB（首次构造 `ArchiveExtractor` 时设置 SharpCompress 的
+  `DictionarySizeLimits.Rar5`，进程级生效）；超限归档抛出带中文说明的 `InvalidDataException`，
+  提示改用 ZIP/7z 或手动解压；上限不取 1 GB 是为保留对伪造超大字典（内存炸弹）的防护；
 - 进度回调按「百分比变化或距上次 ≥100ms」节流，结束后补一次完成事件；
 - 每个条目经 `BoxPaths.NormalizeRelative` + `ResolveInside`，越界直接抛 `InvalidDataException`；
   条目大小写冲突、重复条目也拒绝；
 - 返回解压出的文件相对路径列表。
 
 异常契约：路径空 → `ArgumentException`；包不存在 → `FileNotFoundException`；
-损坏/密码错误/条目越界/大小写冲突 → `InvalidDataException`；格式不支持 → `NotSupportedException`；
+损坏/密码错误/解压字典超限/条目越界/大小写冲突 → `InvalidDataException`；格式不支持 → `NotSupportedException`；
 取消 → `OperationCanceledException`；写入失败 → `IOException`/`UnauthorizedAccessException`。
 
 ## 4. `Settings`：IniSettings

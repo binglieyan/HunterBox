@@ -17,6 +17,8 @@ namespace HunterBox.Infrastructure.Archives;
 /// <remarks>
 /// <para>支持：按魔数探测格式（不依赖扩展名）、GBK(936) 文件名编码、
 /// 按文件名「解压码/密码」猜密码、递归解压嵌套压缩包、进度回调与取消。</para>
+/// <para>RAR5 解压字典上限在首次构造时统一设为 256 MB（SharpCompress 默认 64 MB）：
+/// WinRAR 7 重打包常用 128 MB 字典；超过上限的归档会给出中文提示，建议手动解压或改用 ZIP/7z。</para>
 /// <para>每个条目都会先经过 <see cref="BoxPaths.NormalizeRelative"/> 与
 /// <see cref="BoxPaths.ResolveInside"/>：越界/非法条目转成 <see cref="InvalidDataException"/>，不做静默跳过；
 /// 底层读写失败保持原异常类型（<see cref="IOException"/> / <see cref="UnauthorizedAccessException"/>）。</para>
@@ -25,7 +27,17 @@ public sealed class ArchiveExtractor : IArchiveExtractor
 {
     private const int BufferSize = FileCopyBuffer.Size;
 
+    /// <summary>RAR5 解压字典上限：256 MB。</summary>
+    internal const long Rar5DictionaryLimitBytes = 256L << 20;
+
     private static readonly Lazy<Encoding> ArchiveDefaultEncoding = new(CreateArchiveEncoding);
+
+    static ArchiveExtractor()
+    {
+        // SharpCompress 要求字典上限在应用启动时一次性配置、进程级生效；
+        // 首次使用解压器时写入，避免每次解压都重复改动静态状态。
+        DictionarySizeLimits.Rar5 = Rar5DictionaryLimitBytes;
+    }
 
     private readonly IAppLogger _logger;
 
@@ -39,7 +51,7 @@ public sealed class ArchiveExtractor : IArchiveExtractor
     /// <inheritdoc />
     /// <exception cref="ArgumentException">路径为空或空白。</exception>
     /// <exception cref="FileNotFoundException">压缩包不存在。</exception>
-    /// <exception cref="InvalidDataException">压缩包损坏/加密密码错误/条目路径非法或越界/条目大小写冲突。</exception>
+    /// <exception cref="InvalidDataException">压缩包损坏/加密密码错误/解压字典超出上限/条目路径非法或越界/条目大小写冲突。</exception>
     /// <exception cref="NotSupportedException">压缩格式不受支持。</exception>
     /// <exception cref="OperationCanceledException">取消令牌被触发。</exception>
     /// <exception cref="IOException">目标目录或文件无法创建/写入。</exception>
@@ -90,7 +102,7 @@ public sealed class ArchiveExtractor : IArchiveExtractor
         }
         catch (InvalidFormatException ex)
         {
-            string message = $"压缩包已损坏或格式不支持：{Path.GetFileName(archivePath)}（{ex.Message}）";
+            string message = BuildInvalidFormatMessage(archivePath, ex);
             _logger.Error($"解压失败：{archivePath}（{message}）", ex);
             throw new InvalidDataException(message, ex);
         }
@@ -126,6 +138,19 @@ public sealed class ArchiveExtractor : IArchiveExtractor
         extracted.RemoveRange(unique, extracted.Count - unique);
         _logger.Info($"解压完成：{archivePath} → {destinationDirectory}（{extracted.Count} 个文件）");
         return extracted;
+    }
+
+    /// <summary>把 SharpCompress 的格式异常转成中文提示：字典超限单独说明，其余保持「损坏/不支持」。</summary>
+    private static string BuildInvalidFormatMessage(string archivePath, InvalidFormatException ex)
+    {
+        string fileName = Path.GetFileName(archivePath);
+        if (ArchiveFailureMessage.TryDescribeDictionaryLimit(ex, out string description))
+        {
+            return $"解压失败：{description}。请让作者把字典降到上限以内重新打包，或改用 ZIP/7z；"
+                + $"也可以先用 WinRAR/7-Zip 手动解压，再把文件夹拖入HunterBox。（{fileName}）";
+        }
+
+        return $"压缩包已损坏或格式不支持：{fileName}（{ex.Message}）";
     }
 
     private static string BuildPasswordErrorMessage(string archivePath, string? password, Exception ex)
@@ -485,7 +510,7 @@ public sealed class ArchiveExtractor : IArchiveExtractor
                 {
                     // 内容损坏/加密：不因一个嵌套包让整个安装失败，但原包必须移出产物目录，
                     // 否则会被当成普通 MOD 文件安装。删除或隔离由 RemoveNestedArchive 决定。
-                    logger.Warn($"嵌套压缩包解压失败，已移出产物目录（删除或隔离）：{full}（{ex.Message}）");
+                    logger.Warn($"嵌套压缩包解压失败，已移出产物目录（删除或隔离）：{full}（{ArchiveFailureMessage.Describe(ex)}）");
                     RemoveNestedArchive(full, quarantineRoot);
                     continue;
                 }
