@@ -31,6 +31,7 @@ internal sealed class StartupCoordinator
     private readonly GameDiscoveryService _gameDiscovery;
     private readonly IAppLogger _logger;
     private readonly IBackgroundTaskHost? _backgroundTasks;
+    private readonly IClock _clock;
 
     /// <summary>启动保存任务：完成时携带本次保存是否成功；没有走宿主直接保存时为 <see langword="null"/>。</summary>
     private Task<bool>? _pendingSave;
@@ -43,6 +44,7 @@ internal sealed class StartupCoordinator
     /// <param name="gameDiscovery">游戏路径发现用例（缺省才写回，A-02）。</param>
     /// <param name="logger">日志端口；为 <see langword="null"/> 时使用进程级文件日志。</param>
     /// <param name="backgroundTasks">后台写盘宿主；为 <see langword="null"/> 时直接同步保存。</param>
+    /// <param name="clock">时钟端口（清理过期条目用）；为 <see langword="null"/> 时使用系统时钟。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
     public StartupCoordinator(
         BoxPaths paths,
@@ -51,7 +53,8 @@ internal sealed class StartupCoordinator
         IFileSystem fileSystem,
         GameDiscoveryService gameDiscovery,
         IAppLogger? logger = null,
-        IBackgroundTaskHost? backgroundTasks = null)
+        IBackgroundTaskHost? backgroundTasks = null,
+        IClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(store);
@@ -65,6 +68,7 @@ internal sealed class StartupCoordinator
         _gameDiscovery = gameDiscovery;
         _logger = logger ?? AppLogAdapter.Instance;
         _backgroundTasks = backgroundTasks;
+        _clock = clock ?? SystemClock.Instance;
     }
 
     /// <summary>执行一次启动准备（不写 UI，完成后由调用方统一刷新列表）。</summary>
@@ -77,12 +81,13 @@ internal sealed class StartupCoordinator
     public StartupPreparation Prepare(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
+        DateTimeOffset now = _clock.UtcNow;
         // 清理崩溃/强杀留下的过期 Temp 工作目录与嵌套隔离目录。
         int purged = TempHousekeeping.PurgeStale(
             _paths.TempDirectory,
             TempHousekeeping.DefaultRetention,
             _fileSystem,
-            DateTimeOffset.UtcNow,
+            now,
             token);
         if (purged > 0)
         {
@@ -104,7 +109,8 @@ internal sealed class StartupCoordinator
                 savePath,
                 SaveBackupService.DefaultSnapshotRetention,
                 _fileSystem,
-                cancellationToken: token);
+                now,
+                token);
         }
 
         if (purgedSnapshots > 0)

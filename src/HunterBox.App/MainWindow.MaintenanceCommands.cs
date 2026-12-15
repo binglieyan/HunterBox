@@ -1,5 +1,6 @@
 ﻿using HunterBox.Application.Activation;
 using HunterBox.Application.Cleanup;
+using HunterBox.Application.Install;
 using HunterBox.Domain.Mods;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -16,22 +17,25 @@ public sealed partial class MainWindow
     private void Uninstall_Click(object sender, RoutedEventArgs e) =>
         RunUiAction("卸载失败", UninstallCoreAsync);
 
-    /// <summary>卸载：确认 →（启用中先安全禁用）→ 删除目录与记录。入口保护由 <see cref="RunUiAction"/> 统一提供。</summary>
+    /// <summary>卸载：确认 →（启用中先安全禁用）→ 删除目录与记录；选中多个时按列表顺序批量卸载。</summary>
+    /// <remarks>入口保护由 <see cref="RunUiAction"/> 统一提供；右键菜单多选时会收拢为单行，同样走本流程。</remarks>
     private async Task UninstallCoreAsync()
     {
-        if (SelectedRow is not ModRow row)
+        List<ModRow> rows = SelectedRows();
+        if (rows.Count == 0)
         {
             return;
         }
+
+        List<ModRecord> targets = [.. rows.Select(row => row.Mod)];
+        int enabledCount = targets.Count(mod => mod.Enabled);
 
         // 任何卸载都先确认（修复：未启用 MOD 原来会无确认直接删目录）。
         ContentDialog confirm = new()
         {
             XamlRoot = Root.XamlRoot,
             Title = "卸载 MOD",
-            Content = row.Mod.Enabled
-                ? $"「{row.Mod.DisplayName}」正在启用中。卸载会先安全禁用（还原被覆盖的游戏原文件），再删除 MOD 文件与记录。\n\n确定继续？"
-                : $"确定卸载「{row.Mod.DisplayName}」？\n将删除 Mods/{row.Mod.Id} 目录与 MOD 记录，不可恢复。",
+            Content = BuildUninstallConfirmText(targets, enabledCount),
             PrimaryButtonText = "卸载",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
@@ -41,21 +45,24 @@ public sealed partial class MainWindow
             return;
         }
 
-        bool removed = false;
+        int uninstallEpoch = _operations.Epoch;
+        IProgress<(int Done, int Total)> progress = CreateOperationProgress(
+            uninstallEpoch,
+            p => $"正在卸载... ({p.Done}/{p.Total})");
+        BatchUninstallResult? batch = null;
         (bool ok, string? error) = await RunOperationAsync("正在卸载...", token =>
         {
-            removed = _maintenance.Uninstall(row.Mod, _services.GameSession.Game, _services.GameSession.GameRoot, PakMode, token);
-            if (!removed)
-            {
-                throw new IOException("卸载失败：记录或目录未能删除");
-            }
+            batch = _maintenance.Uninstall(
+                targets, _services.GameSession.Game, _services.GameSession.GameRoot, PakMode, token, progress);
         });
 
         if (!ok)
         {
             if (IsCanceled(error))
             {
-                ReportCanceled("卸载未执行");
+                ReportCanceled(batch is null
+                    ? "卸载未执行"
+                    : $"已卸载 {batch.Succeeded}/{batch.Total} 个 MOD，其余保持原状");
                 return;
             }
 
@@ -63,20 +70,115 @@ public sealed partial class MainWindow
             return;
         }
 
-        string[] leftovers = [];
-        try
+        if (batch is null)
         {
-            leftovers = _services.FileSystem.EnumerateDirectories(
-                _services.Paths.ModsDirectory, $"{row.Mod.Id}.old-*");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _services.Logger.Warn($"检查卸载残留目录失败：{ex.Message}");
+            return;
         }
 
-        ViewModel.Status = leftovers.Length == 0
-            ? $"已卸载：{row.Mod.DisplayName}"
-            : $"已卸载：{row.Mod.DisplayName}（残留目录 {leftovers.Length} 个，可手动删除：{leftovers[0]}）";
+        if (batch.Warnings.Count > 0)
+        {
+            _services.Logger.WarnBatch([.. batch.Warnings.Select(warning => "卸载提示：" + warning)]);
+        }
+
+        if (batch.Failures.Count > 0)
+        {
+            _services.Logger.WarnBatch([.. batch.Failures.Select(failure => "卸载失败：" + failure)]);
+        }
+
+        if (batch.Canceled)
+        {
+            ReportCanceled(batch.Failures.Count == 0
+                ? $"已卸载 {batch.Succeeded}/{batch.Total} 个 MOD，其余保持原状"
+                : $"已卸载 {batch.Succeeded}/{batch.Total} 个 MOD，{batch.Failures.Count} 个失败"
+                    + "（失败项可能已被安全禁用但未删除），未处理部分保持原状");
+            if (batch.Failures.Count > 0)
+            {
+                await ShowMessageAsync("部分 MOD 卸载失败", BuildUninstallFailuresText(batch));
+            }
+
+            return;
+        }
+
+        if (batch.Failures.Count > 0)
+        {
+            ViewModel.Status = $"已卸载 {batch.Succeeded} 个 MOD，{batch.Failures.Count} 个失败";
+            await ShowMessageAsync("部分 MOD 卸载失败", BuildUninstallFailuresText(batch));
+            return;
+        }
+
+        string[] leftovers = FindUninstallLeftovers(targets);
+        string leftoverSuffix = leftovers.Length == 0
+            ? string.Empty
+            : $"（残留目录 {leftovers.Length} 个，可手动删除：{leftovers[0]}）";
+        ViewModel.Status = targets.Count == 1
+            ? $"已卸载：{targets[0].DisplayName}{leftoverSuffix}"
+            : $"已卸载 {batch.Succeeded} 个 MOD{leftoverSuffix}";
+
+        if (batch.Warnings.Count > 0)
+        {
+            await ShowMessageAsync("卸载提示",
+                DialogTextLimits.JoinTruncated(
+                    batch.Warnings,
+                    DialogTextLimits.WarningLines,
+                    Environment.NewLine,
+                    unit: "条",
+                    logFile: AppServices.LogFile));
+        }
+    }
+
+    /// <summary>批量卸载失败汇总文案（成功数 + 逐项失败，超长截断并指向日志）。</summary>
+    /// <param name="batch">批量卸载结果。</param>
+    /// <returns>可直接展示的多行文本。</returns>
+    private static string BuildUninstallFailuresText(BatchUninstallResult batch) =>
+        $"成功 {batch.Succeeded} 个，失败 {batch.Failures.Count} 个：\n\n"
+        + DialogTextLimits.JoinTruncated(
+            batch.Failures,
+            DialogTextLimits.WarningLines,
+            "\n",
+            unit: "个",
+            logFile: AppServices.LogFile);
+
+    /// <summary>卸载确认文案：单个沿用原说明，多个说明数量与启用中的处理方式。</summary>
+    /// <param name="targets">待卸载 MOD。</param>
+    /// <param name="enabledCount">其中处于启用状态的数量。</param>
+    /// <returns>确认对话框正文。</returns>
+    private static string BuildUninstallConfirmText(List<ModRecord> targets, int enabledCount)
+    {
+        if (targets.Count == 1)
+        {
+            ModRecord only = targets[0];
+            return only.Enabled
+                ? $"「{only.DisplayName}」正在启用中。卸载会先安全禁用（还原被覆盖的游戏原文件），再删除 MOD 文件与记录。\n\n确定继续？"
+                : $"确定卸载「{only.DisplayName}」？\n将删除 Mods/{only.Id} 目录与 MOD 记录，不可恢复。";
+        }
+
+        return $"确定卸载选中的 {targets.Count} 个 MOD？"
+            + (enabledCount > 0
+                ? $"\n其中 {enabledCount} 个正在启用中：卸载会先安全禁用（还原被覆盖的游戏原文件），再删除 MOD 文件与记录。"
+                : string.Empty)
+            + "\n将删除对应 Mods/<id> 目录与 MOD 记录，不可恢复。";
+    }
+
+    /// <summary>收集本次卸载目标遗留的 <c>.old-*</c> 墓碑目录（查询失败只记日志不打断结果）。</summary>
+    /// <param name="targets">本次卸载的 MOD。</param>
+    /// <returns>遗留目录路径。</returns>
+    private string[] FindUninstallLeftovers(List<ModRecord> targets)
+    {
+        List<string> leftovers = [];
+        foreach (ModRecord mod in targets)
+        {
+            try
+            {
+                leftovers.AddRange(_services.FileSystem.EnumerateDirectories(
+                    _services.Paths.ModsDirectory, $"{mod.Id}.old-*"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _services.Logger.Warn($"检查卸载残留目录失败：{ex.Message}");
+            }
+        }
+
+        return [.. leftovers];
     }
 
     private void Cleanup_Click(object sender, RoutedEventArgs e) =>

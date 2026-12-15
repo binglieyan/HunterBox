@@ -16,6 +16,10 @@ public sealed partial class MainWindow
     {
         if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
         {
+            // 隐藏拖拽光标旁系统默认的「复制」提示框、源文件缩略图与标记，避免遮挡安装界面。
+            e.DragUIOverride.IsCaptionVisible = false;
+            e.DragUIOverride.IsContentVisible = false;
+            e.DragUIOverride.IsGlyphVisible = false;
             e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
         }
     }

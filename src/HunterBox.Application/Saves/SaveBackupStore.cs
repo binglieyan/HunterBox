@@ -440,9 +440,14 @@ internal sealed class SaveBackupStore
         return backup with { Name = trimmed, Directory = target };
     }
 
-    /// <summary>删除一个备份目录（递归删除，不可恢复；界面需二次确认）。</summary>
+    /// <summary>删除一个备份目录（不可恢复；界面需二次确认）。</summary>
+    /// <remarks>
+    /// 走 <see cref="IFileSystem.TryDeleteDirectoryForce"/>：删除前先做链接扫描，含符号链接/junction
+    /// 或无法确认时整体拒绝并保留原目录（fail-closed），绝不递归进入链接目标。
+    /// </remarks>
     /// <param name="backup">要删除的备份。</param>
-    internal void Delete(SaveBackup backup)
+    /// <param name="cancellationToken">取消令牌（删除过程中逐文件检查）。</param>
+    internal void Delete(SaveBackup backup, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(backup);
         string full = EnsureInsideSaves(backup.Directory);
@@ -451,16 +456,14 @@ internal sealed class SaveBackupStore
             throw new DirectoryNotFoundException($"备份不存在: {backup.Directory}");
         }
 
-        try
+        if (!_fileSystem.TryDeleteDirectoryForce(full, cancellationToken))
         {
-            _fileSystem.DeleteDirectory(full);
-            // 备份已删除：体积缓存同步移除，避免长期累积无用键（C-20 / ）。
-            InvalidateSizeCache(CacheKey(full));
+            throw new IOException(
+                $"删除备份失败：目录包含符号链接/联接、或文件被占用/无权限，已保留原目录: {backup.Name}");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new IOException($"删除备份失败: {backup.Name}", ex);
-        }
+
+        // 备份已删除：体积缓存同步移除，避免长期累积无用键（C-20 / ）。
+        InvalidateSizeCache(CacheKey(full));
     }
 
     private string EnsureInsideSaves(string directory)
@@ -608,10 +611,12 @@ internal sealed class SaveBackupStore
         Interlocked.Increment(ref _backupSizeDirectoryScanCount);
         try
         {
+            // 走 SafeFileTree 逐层枚举：跳过链接不进入目标，根目录为链接/枚举失败直接抛出（fail-closed）。
+            string[] files = SafeFileTree.EnumerateFiles(_fileSystem, directory);
             long total = 0;
-            foreach (string file in _fileSystem.EnumerateFilesLazy(directory, "*", SearchOption.AllDirectories))
+            foreach (string file in files)
             {
-                // 惰性枚举，大目录不必先物化全部路径；逐项检查让取消尽快生效。
+                // 逐项检查让取消尽快生效。
                 cancellationToken.ThrowIfCancellationRequested();
                 // 只排除备份根目录的清单/临时文件；子目录里的同名用户文件必须计入体积，
                 // 与清单读取只认根目录的语义保持一致。
@@ -628,7 +633,7 @@ internal sealed class SaveBackupStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // 单个备份大小算不出来不影响列表；返回 null 表示「失败」，由调用方决定显示 0 且不缓存。
+            // 根目录是链接/枚举失败/读取属性失败：返回 null 表示「失败」，由调用方显示 0 且不缓存。
             return null;
         }
     }

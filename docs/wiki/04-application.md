@@ -82,6 +82,7 @@ public sealed class InstallStaging : IDisposable
 
     public InstallResult Commit(...);        // 选择文件 / 根目录 / 安装前缀
     public InstallResult CommitVariant(PackageVariant variant, ...);
+    public InstallResult CommitVariants(IReadOnlyList<PackageVariant> variants, ...); // 多选变体合并安装
     public InstallResult CommitFomod(FomodSelectionState selection, ...);
 }
 ```

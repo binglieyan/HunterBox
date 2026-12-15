@@ -1,4 +1,5 @@
-﻿using HunterBox.Domain.Mods;
+﻿using HunterBox.Application.Common;
+using HunterBox.Domain.Mods;
 using HunterBox.Domain.Paks;
 
 namespace HunterBox.Application.Activation;
@@ -102,70 +103,21 @@ public sealed class ModBatchActivator
         CancellationToken cancellationToken,
         IProgress<(int Done, int Total)>? progress)
     {
-        ArgumentNullException.ThrowIfNull(mods);
-
-        // 整批统一落盘一次：作用域结束（正常/取消/逐项失败）时保存，已处理项的启用状态不会丢（P-07）。
-        BatchActivationResult result;
-        using (IDisposable saveBatch = _activation.BeginSaveBatch())
+        BatchRunOutcome outcome = BatchOperationRunner.Run(
+            mods,
+            _activation,
+            action,
+            static (mod, report) => report.Warnings.Select(warning => $"{mod.DisplayName}：{warning}"),
+            continueOnFailure,
+            cancellationToken,
+            progress);
+        return new BatchActivationResult(
+            outcome.Succeeded,
+            outcome.Total,
+            outcome.Canceled,
+            outcome.Failures)
         {
-            result = RunCore(mods, action, continueOnFailure, cancellationToken, progress);
-        }
-
-        // 作用域结束（EndBatch）后回收未随逐项报告带出的候选告警。
-        IReadOnlyList<string> leftover = _activation.TakeBatchWarnings();
-        if (leftover.Count == 0)
-        {
-            return result;
-        }
-
-        List<string> warnings = [.. result.Warnings, .. leftover];
-        return result with { Warnings = warnings };
-    }
-
-    private static BatchActivationResult RunCore(
-        IReadOnlyList<ModRecord> mods,
-        Func<ModRecord, CancellationToken, ActivationReport> action,
-        bool continueOnFailure,
-        CancellationToken cancellationToken,
-        IProgress<(int Done, int Total)>? progress)
-    {
-        List<string> failures = [];
-        List<string> warnings = [];
-        int processed = 0;
-        for (int index = 0; index < mods.Count; index++)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return new BatchActivationResult(processed, mods.Count, true, failures) { Warnings = warnings };
-            }
-
-            ModRecord mod = mods[index];
-            try
-            {
-                ActivationReport report = action(mod, cancellationToken);
-                foreach (string warning in report.Warnings)
-                {
-                    warnings.Add($"{mod.DisplayName}：{warning}");
-                }
-
-                processed++;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return new BatchActivationResult(processed, mods.Count, true, failures) { Warnings = warnings };
-            }
-            catch (Exception ex)
-            {
-                failures.Add($"{mod.DisplayName}：{ex.Message}");
-                if (!continueOnFailure)
-                {
-                    return new BatchActivationResult(processed, mods.Count, false, failures) { Warnings = warnings };
-                }
-            }
-
-            progress?.Report((index + 1, mods.Count));
-        }
-
-        return new BatchActivationResult(processed, mods.Count, false, failures) { Warnings = warnings };
+            Warnings = outcome.Warnings,
+        };
     }
 }

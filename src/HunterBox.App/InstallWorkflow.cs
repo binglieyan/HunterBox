@@ -111,9 +111,9 @@ internal sealed class InstallWorkflow
                     request.SourceMode,
                     token,
                     finalizeRecord: AutoClassify)
-                : request.HasVariants && request.Variant is not null
-                    ? staging.CommitVariant(
-                        request.Variant,
+                : request.HasVariants
+                    ? staging.CommitVariants(
+                        request.Variants,
                         request.Metadata,
                         request.SourceMode,
                         token,

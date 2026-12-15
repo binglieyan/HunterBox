@@ -16,7 +16,7 @@
 dotnet test HunterBox.slnx -c Release
 ```
 
-当前 162 个测试源文件、`[Fact]` 1198 / `[Theory]` 63 / 派生 `[Fact]` 78（共 1339 个测试方法）；
+当前 163 个测试源文件、`[Fact]` 1213 / `[Theory]` 63 / 派生 `[Fact]` 80（共 1356 个测试方法）；
 当前版本 v1.5.3 的运行计数不再写入仓库文档（CHANGELOG 已移除），需要时直接看 `dotnet test` 输出。
 
 ## 2. 测试支撑设施
@@ -72,7 +72,7 @@ dotnet test HunterBox.slnx -c Release
 | `MainWindowStateTests` | 主窗口纯视图状态：按钮可用性、可见选中写回、取消状态、状态前缀替换（追加内容保留、空前缀、完全等于前缀） |
 | `ModInstallerTests` | `ModInstaller.Stage/StageReinstall/Uninstall` |
 | `InstallAtomicityTests` | 暂存 → 改名换入 → 写记录的原子性与回滚 |
-| `InstallStagingTests`、`InstallStagingRootTests`、`InstallStagingCancellationTests` | `InstallStaging.Commit/CommitVariant/CommitFomod`、多根、取消 |
+| `InstallStagingTests`、`InstallStagingRootTests`、`InstallStagingCancellationTests` | `InstallStaging.Commit/CommitVariant/CommitVariants/CommitFomod`、多根、取消 |
 | `DuplicateInstallTests` | 包指纹去重、同游戏内重名 |
 | `FomodInstallTests` | FOMOD 安装落盘、必装/条件/隐藏步骤 |
 
@@ -96,6 +96,7 @@ dotnet test HunterBox.slnx -c Release
 | `ActivationBatchSaveTests` | `BeginSaveBatch` 批量落盘 |
 | `ActivationPortRollbackTests` | 注入假 `ILooseFileMountService`/`IPakMountService` 验证补偿调用 |
 | `ModBatchActivatorTests` | 批量启用/禁用/重新复制的失败与取消语义 |
+| `ModBatchUninstallerTests` | 批量卸载的进度、取消与逐项失败语义 |
 | `GameRunningGuardTests` | 游戏运行守卫 |
 | `MountServiceTests` | 复制/备份/还原/删除/重叠文件重拷贝 |
 | `PakMountServiceTests` | `pak_mods` 计划/写入/删除、源缺失容忍 |

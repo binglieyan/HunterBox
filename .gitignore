@@ -19,6 +19,7 @@ dist/
 # 代码图谱与编辑器本地缓存
 .codegraph/
 .trae/
+.workbuddy/
 
 # 测试结果（全量运行 TRX，用于计数门禁）
 TestResults/

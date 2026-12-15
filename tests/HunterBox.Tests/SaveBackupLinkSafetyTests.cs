@@ -182,6 +182,51 @@ public class SaveBackupLinkSafetyTests
     }
 
     [DirectoryLinkFact]
+    public void Delete_BackupContainsDirectoryLink_FailsClosedAndKeepsDirectory()
+    {
+        using TempDir temp = TempDir.Create();
+        SaveBackupService service = CreateService(temp);
+        string saveDir = temp.Dir("save");
+        File.WriteAllText(Path.Combine(saveDir, "slot1.sav"), "save-1");
+        SaveBackup backup = service.Backup("mhws", saveDir);
+        string external = temp.Dir("external");
+        File.WriteAllText(Path.Combine(external, "keep.sav"), "keep");
+        Assert.True(
+            LinkTestSupport.TryCreateDirectoryLink(Path.Combine(backup.Directory, "linked"), external),
+            "无法创建目录链接（符号链接与 junction 均失败）");
+
+        IOException ex = Assert.Throws<IOException>(() => service.Delete(backup));
+
+        Assert.Contains("删除备份失败", ex.Message);
+        Assert.True(Directory.Exists(backup.Directory));
+        Assert.True(File.Exists(Path.Combine(backup.Directory, "slot1.sav")));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(external, "keep.sav")));
+    }
+
+    [DirectoryLinkFact]
+    public void GetBackupSize_BackupContainsDirectoryLink_DoesNotCountLinkTarget()
+    {
+        using TempDir temp = TempDir.Create();
+        BoxPaths paths = new(temp.Path);
+        SaveBackupService service = CreateService(temp);
+        string saveDir = temp.Dir("save");
+        File.WriteAllText(Path.Combine(saveDir, "slot1.sav"), "12345");
+        SaveBackup backup = service.Backup("mhws", saveDir);
+        string external = temp.Dir("external");
+        File.WriteAllText(Path.Combine(external, "secret.sav"), new string('x', 1000));
+        Assert.True(
+            LinkTestSupport.TryCreateDirectoryLink(Path.Combine(backup.Directory, "linked"), external),
+            "无法创建目录链接（符号链接与 junction 均失败）");
+        File.Delete(Path.Combine(backup.Directory, SaveBackupManifest.FileName));
+        SaveBackupStore store = new(
+            paths, new MutableClock(), SystemFileSystem.Instance, new JsonBackupManifestStore());
+
+        long size = store.GetBackupSize(backup.Directory, new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(5, size);
+    }
+
+    [DirectoryLinkFact]
     public void Stage_FolderWithDirectoryLink_DoesNotCopyLinkTarget()
     {
         using TempDir temp = TempDir.Create();

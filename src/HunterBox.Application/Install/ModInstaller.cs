@@ -27,6 +27,7 @@ public sealed class ModInstaller
     private readonly IArchiveExtractor _extractor;
     private readonly IFileSystem _fileSystem;
     private readonly string _gameId;
+    private readonly IClock _clock;
 
     /// <summary>装配安装用例。</summary>
     /// <param name="paths">HunterBox磁盘布局。</param>
@@ -34,6 +35,7 @@ public sealed class ModInstaller
     /// <param name="extractor">解压实现。</param>
     /// <param name="fileSystem">文件系统端口（清理失败路径用）。</param>
     /// <param name="gameId">当前游戏稳定 ID；安装产出的记录会写入该归属，重复安装检测也只在本游戏内生效。</param>
+    /// <param name="clock">时钟端口（记录安装时间）；为 <see langword="null"/> 时使用系统时钟。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
     /// <exception cref="ArgumentException"><paramref name="gameId"/> 为空。</exception>
     public ModInstaller(
@@ -41,7 +43,8 @@ public sealed class ModInstaller
         IModStore store,
         IArchiveExtractor extractor,
         IFileSystem fileSystem,
-        string gameId)
+        string gameId,
+        IClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(store);
@@ -54,6 +57,7 @@ public sealed class ModInstaller
         _extractor = extractor;
         _fileSystem = fileSystem;
         _gameId = gameId.Trim();
+        _clock = clock ?? SystemClock.Instance;
     }
 
     /// <summary>当前游戏稳定 ID。</summary>
@@ -70,7 +74,8 @@ public sealed class ModInstaller
         string sourcePath,
         IProgress<ArchiveProgress>? progress = null,
         CancellationToken cancellationToken = default) =>
-        InstallStaging.Create(_paths, _store, this, sourcePath, _gameId, _fileSystem, progress, cancellationToken);
+        InstallStaging.Create(
+            _paths, _store, this, sourcePath, _gameId, _fileSystem, progress, cancellationToken, clock: _clock);
 
     /// <summary>准备重装/更新：解压新包并识别，提交时替换已有记录（保留 Id/Index/GameId）。</summary>
     /// <param name="id">要重装/更新的 MOD 持久 ID。</param>
@@ -96,7 +101,7 @@ public sealed class ModInstaller
 
         return InstallStaging.Create(
             _paths, _store, this, sourcePath, _gameId, _fileSystem, progress, cancellationToken,
-            reinstallTarget: record);
+            reinstallTarget: record, clock: _clock);
     }
 
     /// <summary>把来源解压/复制到临时目录并完成识别，供安装与重装复用。</summary>

@@ -107,18 +107,6 @@ public interface IFileSystem
         string searchPattern = "*",
         SearchOption searchOption = SearchOption.TopDirectoryOnly);
 
-    /// <summary>惰性枚举文件（不保证顺序），调用方可逐项检查取消。</summary>
-    /// <remarks>与 <see cref="EnumerateFiles"/> 不同，本方法不在调用时物化全部路径；异常在迭代过程中抛出。</remarks>
-    /// <param name="directory">目录。</param>
-    /// <param name="searchPattern">匹配模式。</param>
-    /// <param name="searchOption">是否递归。</param>
-    /// <returns>文件全路径序列。</returns>
-    /// <exception cref="IOException">枚举失败（迭代时抛出）。</exception>
-    IEnumerable<string> EnumerateFilesLazy(
-        string directory,
-        string searchPattern = "*",
-        SearchOption searchOption = SearchOption.TopDirectoryOnly);
-
     /// <summary>枚举目录（不保证顺序）。</summary>
     /// <param name="directory">目录。</param>
     /// <param name="searchPattern">匹配模式。</param>

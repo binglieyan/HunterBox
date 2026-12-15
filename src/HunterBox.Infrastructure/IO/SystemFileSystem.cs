@@ -102,17 +102,6 @@ public sealed class SystemFileSystem : IFileSystem
         SearchOption searchOption = SearchOption.TopDirectoryOnly) =>
         [.. Directory.EnumerateFiles(directory, searchPattern, searchOption)];
 
-    /// <summary>惰性枚举文件（不保证顺序），调用方可逐项检查取消。</summary>
-    /// <param name="directory">目录。</param>
-    /// <param name="searchPattern">匹配模式。</param>
-    /// <param name="searchOption">是否递归。</param>
-    /// <returns>文件全路径序列。</returns>
-    public IEnumerable<string> EnumerateFilesLazy(
-        string directory,
-        string searchPattern = "*",
-        SearchOption searchOption = SearchOption.TopDirectoryOnly) =>
-        Directory.EnumerateFiles(directory, searchPattern, searchOption);
-
     /// <summary>枚举目录（不保证顺序）。</summary>
     /// <param name="directory">目录。</param>
     /// <param name="searchPattern">匹配模式。</param>

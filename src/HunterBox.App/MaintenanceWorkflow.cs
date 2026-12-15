@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using HunterBox.Application.Activation;
 using HunterBox.Application.Cleanup;
+using HunterBox.Application.Install;
 using HunterBox.Domain.Games;
 using HunterBox.Domain.Mods;
 using HunterBox.Domain.Paks;
@@ -28,29 +29,27 @@ internal sealed class MaintenanceWorkflow
         _services = services;
     }
 
-    /// <summary>卸载 MOD：已启用时先安全禁用，再删除目录与记录。</summary>
-    /// <param name="mod">目标 MOD。</param>
+    /// <summary>批量卸载 MOD：逐项在已启用时先安全禁用，再删除目录与记录。</summary>
+    /// <param name="mods">目标 MOD（按列表顺序）。</param>
     /// <param name="game">当前游戏。</param>
     /// <param name="gameRoot">游戏根目录。</param>
     /// <param name="pakMode">pak 命名策略。</param>
     /// <param name="token">取消令牌。</param>
-    /// <returns>是否成功删除记录/目录。</returns>
-    public bool Uninstall(
-        ModRecord mod,
+    /// <param name="progress">进度回调。</param>
+    /// <returns>逐项结果（失败项汇总，不中断其它项）。</returns>
+    public BatchUninstallResult Uninstall(
+        IReadOnlyList<ModRecord> mods,
         GameProfile game,
         string gameRoot,
         PakNamingMode pakMode,
-        CancellationToken token)
+        CancellationToken token,
+        IProgress<(int Done, int Total)>? progress)
     {
-        ArgumentNullException.ThrowIfNull(mod);
+        ArgumentNullException.ThrowIfNull(mods);
         ArgumentNullException.ThrowIfNull(game);
-
-        if (mod.Enabled)
-        {
-            _services.CreateActivation(game, gameRoot).Disable(mod, pakMode, token);
-        }
-
-        return _services.CreateInstaller(game).Uninstall(mod.Id);
+        return new ModBatchUninstaller(
+            _services.CreateActivation(game, gameRoot),
+            _services.CreateInstaller(game)).Uninstall(mods, pakMode, token, progress);
     }
 
     /// <summary>清理当前游戏的 MOD 文件/残留。</summary>

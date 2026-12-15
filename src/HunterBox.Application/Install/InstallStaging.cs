@@ -67,11 +67,14 @@ public sealed class InstallStaging : IDisposable
         IFileSystem fileSystem,
         IProgress<ArchiveProgress>? progress = null,
         CancellationToken cancellationToken = default,
-        ModRecord? reinstallTarget = null)
+        ModRecord? reinstallTarget = null,
+        IClock? clock = null)
     {
         InstallPlan plan = InstallPlan.Create(
             store, installer, fileSystem, sourcePath, gameId, progress, cancellationToken, reinstallTarget);
-        return new InstallStaging(plan, new InstallCommitter(paths, store, fileSystem, plan));
+        return new InstallStaging(
+            plan,
+            new InstallCommitter(paths, store, fileSystem, plan, clock ?? SystemClock.Instance));
     }
 
     /// <summary>把包内相对路径解析成临时目录里的绝对路径（用于预览图等只读场景）。</summary>
@@ -109,11 +112,37 @@ public sealed class InstallStaging : IDisposable
         Action<ModRecord>? finalizeRecord = null)
     {
         InstallCopyPlan plan = _plan.PlanSelection(
-            selectedFiles, metadata, rootDirectory, installPrefix, rootDirectories, cancellationToken);
+            selectedFiles,
+            metadata,
+            rootDirectory,
+            installPrefix,
+            rootDirectories,
+            cancellationToken,
+            explicitFileSelection: selectedFiles is not null);
         return _committer.Commit(plan, archiveMode, cancellationToken, finalizeRecord);
     }
 
-    /// <summary>只安装某个变体（去掉变体根目录前缀）。</summary>
+    /// <summary>安装所选的一个或多个变体（合并文件并去掉各自变体根目录前缀）。</summary>
+    /// <param name="variants">选中的变体（至少一个）。</param>
+    /// <param name="metadata">覆盖元数据。</param>
+    /// <param name="archiveMode">安装源归档方式。</param>
+    /// <param name="cancellationToken">取消令牌（语义同 <see cref="Commit"/>）。</param>
+    /// <param name="finalizeRecord">记录落盘前的内存修改（自动分类），与记录保存合并。</param>
+    /// <returns>安装结果。</returns>
+    /// <exception cref="InvalidOperationException">未选择变体、变体不存在或没有文件。</exception>
+    /// <exception cref="OperationCanceledException">令牌在复制阶段被触发（不会留下半成品/记录）。</exception>
+    public InstallResult CommitVariants(
+        IReadOnlyList<PackageVariant> variants,
+        ModMetadata? metadata = null,
+        InstallSourceMode archiveMode = InstallSourceMode.None,
+        CancellationToken cancellationToken = default,
+        Action<ModRecord>? finalizeRecord = null)
+    {
+        InstallCopyPlan plan = _plan.PlanVariants(variants, metadata, cancellationToken);
+        return _committer.Commit(plan, archiveMode, cancellationToken, finalizeRecord);
+    }
+
+    /// <summary>只安装某个变体（单变体便捷重载，等价于 <see cref="CommitVariants"/> 传入单元素集合）。</summary>
     /// <param name="variant">选中的变体。</param>
     /// <param name="metadata">覆盖元数据。</param>
     /// <param name="archiveMode">安装源归档方式。</param>
@@ -129,8 +158,8 @@ public sealed class InstallStaging : IDisposable
         CancellationToken cancellationToken = default,
         Action<ModRecord>? finalizeRecord = null)
     {
-        InstallCopyPlan plan = _plan.PlanVariant(variant, metadata, cancellationToken);
-        return _committer.Commit(plan, archiveMode, cancellationToken, finalizeRecord);
+        ArgumentNullException.ThrowIfNull(variant);
+        return CommitVariants([variant], metadata, archiveMode, cancellationToken, finalizeRecord);
     }
 
     /// <summary>按完整 FOMOD 选择状态提交安装（界面使用；含必装文件、可见步骤与条件安装）。</summary>

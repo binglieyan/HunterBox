@@ -214,7 +214,7 @@ public sealed class SaveBackupService
     /// <param name="saveDirectory">存档目录；快照位于其父目录。</param>
     /// <param name="retention">保留时长，必须为正。</param>
     /// <param name="fileSystem">文件系统端口（强制删除用）。</param>
-    /// <param name="now">当前时间；默认取 UTC 现在，测试可注入固定值。</param>
+    /// <param name="now">当前时间（必填，由调用方从时钟端口取得）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>实际删除的快照/影子目录数；无法枚举父目录时返回 0。</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="retention"/> 不是正值。</exception>
@@ -222,7 +222,7 @@ public sealed class SaveBackupService
         string saveDirectory,
         TimeSpan retention,
         IFileSystem fileSystem,
-        DateTimeOffset? now = null,
+        DateTimeOffset now,
         CancellationToken cancellationToken = default) =>
         SaveBackupRestorer.PurgeStaleSnapshots(saveDirectory, retention, fileSystem, now, cancellationToken);
 
@@ -239,7 +239,7 @@ public sealed class SaveBackupService
     /// <param name="backup">要删除的备份。</param>
     /// <exception cref="ArgumentException">备份路径不在 <c>Saves</c> 目录下。</exception>
     /// <exception cref="DirectoryNotFoundException">备份目录不存在。</exception>
-    /// <exception cref="IOException">删除失败（文件被占用/权限不足等）。</exception>
+    /// <exception cref="IOException">删除失败（目录含符号链接/联接、文件被占用或权限不足等；原目录保留）。</exception>
     public void Delete(SaveBackup backup) => _store.Delete(backup);
 
     /// <summary>把字节数格式化成界面用的「x.x KB / x.x MB / x.x GB / xx B」。</summary>

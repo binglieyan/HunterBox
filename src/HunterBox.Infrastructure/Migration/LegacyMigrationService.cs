@@ -145,18 +145,21 @@ public sealed class LegacyMigrationService
     private readonly IModStore _store;
     private readonly IFileSystem _fileSystem;
     private readonly IAppLogger _logger;
+    private readonly IClock _clock;
 
     /// <summary>装配迁移服务。</summary>
     /// <param name="paths">新HunterBox磁盘布局。</param>
     /// <param name="store">新HunterBox MOD 记录存储。</param>
     /// <param name="fileSystem">文件系统端口（回滚/清理已复制目录的唯一入口，A-03）。</param>
     /// <param name="logger">日志端口；为 <see langword="null"/> 时使用进程级文件日志（A-23）。</param>
+    /// <param name="clock">时钟端口（导入时间/去重记录时间）；为 <see langword="null"/> 时使用系统时钟。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
     public LegacyMigrationService(
         BoxPaths paths,
         IModStore store,
         IFileSystem fileSystem,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        IClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(store);
@@ -165,6 +168,7 @@ public sealed class LegacyMigrationService
         _store = store;
         _fileSystem = fileSystem;
         _logger = logger ?? AppLogAdapter.Instance;
+        _clock = clock ?? SystemClock.Instance;
     }
 
     /// <summary>把旧 <c>sjmodbox.ini</c> 的设置迁移到新配置（幂等，只补缺失值）。</summary>
@@ -712,7 +716,7 @@ public sealed class LegacyMigrationService
                                 info.Description),
                             inspection,
                             relativeFiles,
-                            DateTimeOffset.UtcNow);
+                            _clock.UtcNow);
                         _store.Add(record);
                         recordAdded = true;
                         string source = marker.RecordImport(modDir, newId);
@@ -838,7 +842,7 @@ public sealed class LegacyMigrationService
     /// 读取文件本身没有权限/被占用则向上抛，避免在「不知道已导入什么」的情况下重复复制。</remarks>
     private ImportMarker LoadImportMarker(List<string> warnings)
     {
-        ImportMarker marker = new();
+        ImportMarker marker = new(_clock);
         string path = ImportMarkerPath;
         if (!File.Exists(path))
         {
@@ -1131,8 +1135,11 @@ public sealed class LegacyMigrationService
     private sealed record ImportedModInRun(string Source, int ModId, string Directory);
 
     /// <summary>去重记录的内存视图：加载后始终保留本次运行新增但尚未落盘的条目。</summary>
-    private sealed class ImportMarker
+    /// <param name="clock">时钟端口（记录新条目的导入时间）。</param>
+    private sealed class ImportMarker(IClock clock)
     {
+        private readonly IClock _clock = clock;
+
         /// <summary>已记录的旧 MOD 目录（按绝对路径、忽略大小写去重）。</summary>
         public HashSet<string> Sources { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -1173,7 +1180,7 @@ public sealed class LegacyMigrationService
                 {
                     Source = source,
                     ModId = modId,
-                    ImportedAt = DateTimeOffset.UtcNow,
+                    ImportedAt = _clock.UtcNow,
                 });
                 _modIdsBySource[source] = modId;
                 Dirty = true;

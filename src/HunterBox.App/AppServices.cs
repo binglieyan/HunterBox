@@ -187,7 +187,8 @@ internal sealed class AppServices
             _store,
             new ArchiveExtractor(Logger),
             FileSystem,
-            game.Id);
+            game.Id,
+            SystemClock.Instance);
     }
 
     /// <summary>装配安装处理上下文（安装器 + 当前游戏目录），供安装向导的暂存阶段使用。</summary>

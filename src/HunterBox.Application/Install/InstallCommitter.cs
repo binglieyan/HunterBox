@@ -24,19 +24,22 @@ internal sealed class InstallCommitter
     private readonly string _legacyPackageFingerprint;
     private readonly string _sourcePath;
     private readonly ModRecord? _reinstallTarget;
+    private readonly IClock _clock;
 
-    /// <summary>用组合根里的布局/存储、文件系统端口与只读计划装配提交器。</summary>
+    /// <summary>用组合根里的布局/存储、文件系统端口、时钟端口与只读计划装配提交器。</summary>
     /// <param name="paths">HunterBox磁盘布局。</param>
     /// <param name="store">MOD 记录存储。</param>
     /// <param name="fileSystem">文件系统端口（失败回滚/清理用）。</param>
     /// <param name="plan">同一次安装的只读计划。</param>
+    /// <param name="clock">时钟端口（写入安装时间）。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
-    internal InstallCommitter(BoxPaths paths, IModStore store, IFileSystem fileSystem, InstallPlan plan)
+    internal InstallCommitter(BoxPaths paths, IModStore store, IFileSystem fileSystem, InstallPlan plan, IClock clock)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(clock);
 
         _paths = paths;
         _store = store;
@@ -46,6 +49,7 @@ internal sealed class InstallCommitter
         _legacyPackageFingerprint = plan.LegacyPackageFingerprint;
         _sourcePath = plan.SourcePath;
         _reinstallTarget = plan.ReinstallTarget;
+        _clock = clock;
     }
 
     /// <summary>是否为「重装/更新」流程（提交时替换已有记录而不是新增）。</summary>
@@ -92,6 +96,7 @@ internal sealed class InstallCommitter
         Metadata = plan.Metadata,
         RelativeFiles = [.. plan.RelativeFiles],
         PackageFingerprint = _packageFingerprint,
+        InstalledAt = _clock.UtcNow,
     };
 
     /// <summary>把安装源按设置归档，并把归档路径写回记录。</summary>
@@ -255,7 +260,7 @@ internal sealed class InstallCommitter
             live.RelativeFiles = [.. updated.RelativeFiles];
             live.Metadata = updated.Metadata;
             live.PackageFingerprint = updated.PackageFingerprint;
-            live.InstalledAt = DateTimeOffset.UtcNow;
+            live.InstalledAt = _clock.UtcNow;
 
             try
             {

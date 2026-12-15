@@ -156,6 +156,7 @@ public sealed class ModRepository : IModStore
     /// <summary>从磁盘加载；索引文件不存在时返回空仓库。</summary>
     /// <param name="paths">HunterBox磁盘布局。</param>
     /// <param name="logger">日志端口；为 <see langword="null"/> 时使用进程级文件日志（A-23）。</param>
+    /// <param name="clock">时钟端口（为旧索引缺失的安装时间补时间戳）；为 <see langword="null"/> 时使用系统时钟。</param>
     /// <returns>加载完成的仓库。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="paths"/> 为 <see langword="null"/>。</exception>
     /// <exception cref="IOException">索引文件存在但读取失败（被占用、I/O 错误等）。</exception>
@@ -164,10 +165,11 @@ public sealed class ModRepository : IModStore
     /// 索引内容损坏（JSON 解析失败/结构不对）时不抛异常：返回空仓库并在 <see cref="LoadWarning"/> 中说明
     /// 损坏原件的保留位置或无法保留的原因，避免损坏索引阻断启动。
     /// </remarks>
-    public static ModRepository Load(BoxPaths paths, IAppLogger? logger = null)
+    public static ModRepository Load(BoxPaths paths, IAppLogger? logger = null, IClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         logger ??= AppLogAdapter.Instance;
+        IClock resolvedClock = clock ?? SystemClock.Instance;
 
         string indexPath = Path.Combine(paths.ModsDirectory, "index.json");
         // 启动期清理历史遗留的多余索引备份，与文本缓存行为一致。
@@ -192,7 +194,7 @@ public sealed class ModRepository : IModStore
         IndexDocument? document = TryDeserialize<IndexDocument>(json);
         if (document?.Mods is not null)
         {
-            List<ModRecord> mods = Sanitize(document.Mods);
+            List<ModRecord> mods = Sanitize(document.Mods, resolvedClock);
             int dropped = document.Mods.Count - mods.Count;
             string? sanitizeWarning = dropped > 0
                 ? BuildSanitizeWarning(dropped, indexPath)
@@ -212,7 +214,7 @@ public sealed class ModRepository : IModStore
         List<ModRecord>? legacy = TryDeserialize<List<ModRecord>>(json);
         if (legacy is not null)
         {
-            List<ModRecord> mods = Sanitize(legacy);
+            List<ModRecord> mods = Sanitize(legacy, resolvedClock);
             int dropped = legacy.Count - mods.Count;
             string? sanitizeWarning = dropped > 0
                 ? BuildSanitizeWarning(dropped, indexPath)
@@ -592,11 +594,13 @@ public sealed class ModRepository : IModStore
     /// </summary>
     /// <remarks>
     /// 同时丢弃无效主键（Id≤0、重复 Id）、过滤 <see cref="ModRecord.RelativeFiles"/> 内的
-    /// null/空白元素，并把非正 <see cref="ModRecord.Index"/> 追加到列表末尾。
+    /// null/空白元素，把非正 <see cref="ModRecord.Index"/> 追加到列表末尾，并为缺失的
+    /// <see cref="ModRecord.InstalledAt"/> 用注入的 <see cref="IClock"/> 补当前时间。
     /// </remarks>
     /// <param name="mods">反序列化得到的记录列表，元素可能为 <see langword="null"/>。</param>
+    /// <param name="clock">时钟端口（补安装时间）。</param>
     /// <returns>过滤并修补后的新列表。</returns>
-    private static List<ModRecord> Sanitize(List<ModRecord>? mods)
+    private static List<ModRecord> Sanitize(List<ModRecord>? mods, IClock clock)
     {
         if (mods is null)
         {
@@ -621,6 +625,12 @@ public sealed class ModRepository : IModStore
                 mod.RelativeFiles = [.. mod.RelativeFiles.Where(file => !string.IsNullOrWhiteSpace(file))];
             }
             maxIndex = Math.Max(maxIndex, mod.Index);
+            if (mod.InstalledAt == default)
+            {
+                // 旧索引缺失 InstalledAt 字段（或为默认值）时补当前时间，保持既有兼容语义。
+                mod.InstalledAt = clock.UtcNow;
+            }
+
             cleaned.Add(mod);
         }
 

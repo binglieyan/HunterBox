@@ -203,14 +203,14 @@ internal sealed class SaveBackupRestorer
     /// <param name="saveDirectory">存档目录；快照位于其父目录。</param>
     /// <param name="retention">保留时长，必须为正。</param>
     /// <param name="fileSystem">文件系统端口（强制删除用）。</param>
-    /// <param name="now">当前时间；默认取 UTC 现在，测试可注入固定值。</param>
+    /// <param name="now">当前时间（必填，由调用方从时钟端口取得）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>成功删除的快照/影子目录数（尽力清理，单项失败跳过）；无法枚举父目录时返回 0。</returns>
     internal static int PurgeStaleSnapshots(
         string saveDirectory,
         TimeSpan retention,
         IFileSystem fileSystem,
-        DateTimeOffset? now = null,
+        DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
@@ -227,7 +227,7 @@ internal sealed class SaveBackupRestorer
             return 0;
         }
 
-        DateTime cutoff = (now ?? DateTimeOffset.UtcNow).UtcDateTime - retention;
+        DateTime cutoff = now.UtcDateTime - retention;
         int removed = 0;
         try
         {

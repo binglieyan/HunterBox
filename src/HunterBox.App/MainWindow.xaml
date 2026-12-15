@@ -137,7 +137,7 @@
                         ToolTipService.ToolTip="选择一个新压缩包，替换当前选中 MOD 的文件（保留序号）" />
                 <Button Content="卸载MOD" HorizontalAlignment="Stretch" MinHeight="34"
                         IsEnabled="{x:Bind ViewModel.CanUseSelectedActions, Mode=OneWay}" Click="Uninstall_Click"
-                        ToolTipService.ToolTip="需要先停用MOD，再卸载" />
+                        ToolTipService.ToolTip="可批量卸载选中的 MOD；已启用的会先安全禁用再卸载" />
 
                 <Border Height="1" Margin="0,1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 

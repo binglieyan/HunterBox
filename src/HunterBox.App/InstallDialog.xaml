@@ -47,9 +47,8 @@
                               OffContent="按分组/向导安装" OnContent="手动选择文件"
                               Toggled="ManualSwitch_Toggled" />
 
-                <ComboBox x:Name="VariantBox" Visibility="Collapsed" HorizontalAlignment="Stretch"
-                          Header="选择变体（该包包含多套安装，本轮保持单选）"
-                          SelectionChanged="VariantBox_SelectionChanged" />
+                <!-- 多组件包：变体可多选（例如模型与贴图拆分成两个变体时同时勾选）。 -->
+                <StackPanel x:Name="VariantsPanel" Spacing="6" Visibility="Collapsed" />
 
                 <!-- FOMOD / 多组件包：按安装步骤分组，可折叠。 -->
                 <StackPanel x:Name="GroupsPanel" Spacing="8" Visibility="Collapsed" />

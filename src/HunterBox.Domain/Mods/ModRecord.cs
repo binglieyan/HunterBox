@@ -58,8 +58,8 @@ public sealed class ModRecord
     /// <remarks>JSON 里字段名同为 <c>InstallSource</c>；旧索引没有该字段时反序列化为 <see langword="null"/>。</remarks>
     public string? InstallSource { get; set; }
 
-    /// <summary>安装时间（UTC）；重装时更新为本次安装时间。</summary>
-    public DateTimeOffset InstalledAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>安装时间（UTC）；重装时更新为本次安装时间；由创建方（安装提交/旧数据导入）显式赋值。</summary>
+    public DateTimeOffset InstalledAt { get; set; }
 
     /// <summary>界面显示名：优先元数据里的名字，缺失时回退到「MOD #id」。</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Metadata.Name) ? $"MOD #{Id}" : Metadata.Name!;

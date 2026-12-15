@@ -19,6 +19,22 @@ public class ModInstallerTests
     }
 
     [Fact]
+    public void Install_WithInjectedClock_SetsInstalledAt()
+    {
+        using TempDir temp = TempDir.Create();
+        (BoxPaths paths, ModRepository repository) = TestBox.OpenRepository(temp);
+        MutableClock clock = new(new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero));
+        ModInstaller installer = new(
+            paths, repository, new ArchiveExtractor(), HunterBox.Infrastructure.IO.SystemFileSystem.Instance, GameId, clock);
+        string zip = ZipBuilder.Create(temp.Path, "clock.zip", (ModFile, "x"));
+        using InstallStaging staging = installer.Stage(zip);
+
+        InstallResult result = staging.Commit();
+
+        Assert.Equal(clock.UtcNow, result.Record.InstalledAt);
+    }
+
+    [Fact]
     public void Install_ZipWithModInfo_CreatesRecordAndFiles()
     {
         using TempDir temp = TempDir.Create();

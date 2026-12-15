@@ -19,7 +19,7 @@ namespace HunterBox.App;
 /// <param name="RootDirectories">手动模式下的根目录。</param>
 /// <param name="InstallPrefix">安装前缀。</param>
 /// <param name="HasVariants">是否有多组件变体。</param>
-/// <param name="Variant">选中的变体（没有则为 <see langword="null"/>）。</param>
+/// <param name="Variants">选中的变体（可多选；没有则为空集合）。</param>
 /// <param name="FomodState">FOMOD 选择状态（非 FOMOD 安装为 <see langword="null"/>）。</param>
 /// <param name="SourceMode">安装源归档方式。</param>
 [SuppressMessage(
@@ -33,7 +33,7 @@ internal sealed record InstallCommitRequest(
     IReadOnlyList<string> RootDirectories,
     string InstallPrefix,
     bool HasVariants,
-    PackageVariant? Variant,
+    IReadOnlyList<PackageVariant> Variants,
     FomodSelectionState? FomodState,
     InstallSourceMode SourceMode);
 
@@ -54,8 +54,11 @@ public sealed partial class InstallDialog : ContentDialog
     private readonly List<FileTreeItem> _treeRoots = [];
     private readonly List<FomodControl> _fomodControls = [];
     private readonly List<(FomodInstallStep Step, FrameworkElement Panel)> _fomodStepPanels = [];
+    private readonly List<(PackageVariant Variant, CheckBox Check)> _variantChecks = [];
+    private readonly HashSet<TextBox> _editedMetadataFields = [];
 
     private FomodSelectionState? _fomodState;
+    private bool _applyingMetadata;
     private bool _refreshGuard;
     private bool _allowClose;
     private bool _manualMode;
@@ -82,6 +85,14 @@ public sealed partial class InstallDialog : ContentDialog
         _staging = staging;
         _fileSystem = fileSystem;
         _sourceMode = sourceMode;
+
+        foreach (TextBox box in new[]
+        {
+            NameBox, CategoryBox, VersionBox, NexusBox, AuthorBox, HomeUrlBox, DescriptionBox,
+        })
+        {
+            box.TextChanged += OnMetadataFieldTextChanged;
+        }
 
         ModMetadata suggested = staging.SuggestedMetadata;
         NameBox.Text = suggested.Name ?? string.Empty;
@@ -170,7 +181,7 @@ public sealed partial class InstallDialog : ContentDialog
                 .Where(p => !string.IsNullOrWhiteSpace(p))];
         }
 
-        PackageVariant? variant = _hasVariants ? VariantBox.SelectedItem as PackageVariant : null;
+        IReadOnlyList<PackageVariant> variants = _hasVariants ? SelectedVariants() : [];
         return new InstallCommitRequest(
             metadata,
             _manualMode,
@@ -178,7 +189,7 @@ public sealed partial class InstallDialog : ContentDialog
             roots,
             PrefixBox.Text,
             _hasVariants,
-            variant,
+            variants,
             _fomodState,
             _sourceMode);
     }
@@ -210,6 +221,11 @@ public sealed partial class InstallDialog : ContentDialog
             {
                 summary += $"（含 {_staging.Fomod.RequiredInstallFiles.Count} 个必装文件）";
             }
+        }
+
+        if (_staging.Fomod is null && _staging.Variants.Count > 0)
+        {
+            summary += $" · 多组件包（{_staging.Variants.Count} 个可选变体，可多选）";
         }
 
         if (_staging.IsReinstall)
@@ -272,43 +288,99 @@ public sealed partial class InstallDialog : ContentDialog
             return;
         }
 
-        VariantBox.ItemsSource = variants;
-        VariantBox.DisplayMemberPath = nameof(PackageVariant.Name);
-        VariantBox.SelectedIndex = 0;
-        VariantBox.Visibility = Visibility.Visible;
+        VariantsPanel.Children.Clear();
+        VariantsPanel.Children.Add(new TextBlock
+        {
+            Text = "选择变体（可多选：例如模型与贴图拆分为不同变体时可同时勾选）",
+            FontWeight = FontWeights.SemiBold,
+        });
+        VariantsPanel.Visibility = Visibility.Visible;
+
+        // 默认选中第一个变体（与旧单选默认一致），其余由用户按需勾选。
+        for (int index = 0; index < variants.Count; index++)
+        {
+            PackageVariant variant = variants[index];
+            CheckBox check = new()
+            {
+                Content = variant.Name,
+                IsChecked = index == 0,
+            };
+            check.Checked += (_, _) => OnVariantToggled();
+            check.Unchecked += (_, _) => OnVariantToggled();
+            _variantChecks.Add((variant, check));
+            VariantsPanel.Children.Add(check);
+        }
+
+        ApplyVariantMetadata(SelectedVariants());
     }
 
-    private void VariantBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>当前勾选的变体（按包内变体顺序）。</summary>
+    /// <returns>选中的变体列表。</returns>
+    private List<PackageVariant> SelectedVariants() =>
+        [.. _variantChecks.Where(item => item.Check.IsChecked == true).Select(item => item.Variant)];
+
+    private void OnVariantToggled()
     {
-        if (VariantBox.SelectedItem is not PackageVariant variant)
+        if (!_initialized)
         {
             return;
         }
 
-        ApplyVariantMetadata(variant.Metadata);
+        // 先清空错误提示，再按当前所选变体重新推导未手工编辑的元数据字段。
+        ClearError();
+        ApplyVariantMetadata(SelectedVariants());
     }
 
-    private void ApplyVariantMetadata(ModMetadata metadata)
+    /// <summary>记录用户手工编辑过的元数据字段，后续切换变体选择不再覆盖这些字段。</summary>
+    private void OnMetadataFieldTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(metadata.Name))
+        if (!_initialized || _applyingMetadata || sender is not TextBox box)
         {
-            NameBox.Text = metadata.Name;
+            return;
         }
 
-        ReplaceIfPresent(metadata.Category, value => CategoryBox.Text = value);
-        ReplaceIfPresent(metadata.Version, value => VersionBox.Text = value);
-        ReplaceIfPresent(metadata.Author, value => AuthorBox.Text = value);
-        ReplaceIfPresent(metadata.HomeUrl, value => HomeUrlBox.Text = value);
-        ReplaceIfPresent(metadata.Description, value => DescriptionBox.Text = value);
-        ReplaceIfPresent(metadata.NexusId?.ToString(), value => NexusBox.Text = value);
+        _editedMetadataFields.Add(box);
     }
 
-    private static void ReplaceIfPresent(string? value, Action<string> apply)
+    /// <summary>
+    /// 按所选变体合并元数据并回填到表单：名称用 <c> + </c> 拼接多个变体名，
+    /// 只覆盖用户未手工编辑过的字段，避免勾选变化冲掉已输入内容。
+    /// </summary>
+    /// <param name="chosen">当前勾选的变体。</param>
+    private void ApplyVariantMetadata(List<PackageVariant> chosen)
     {
-        if (!string.IsNullOrWhiteSpace(value))
+        if (chosen.Count == 0)
         {
-            apply(value);
+            return;
         }
+
+        ModMetadata metadata = PackageVariantMetadata.Merge(chosen);
+        _applyingMetadata = true;
+        try
+        {
+            ReplaceIfNotEdited(NameBox, metadata.Name);
+            ReplaceIfNotEdited(CategoryBox, metadata.Category);
+            ReplaceIfNotEdited(VersionBox, metadata.Version);
+            ReplaceIfNotEdited(AuthorBox, metadata.Author);
+            ReplaceIfNotEdited(HomeUrlBox, metadata.HomeUrl);
+            ReplaceIfNotEdited(DescriptionBox, metadata.Description);
+            ReplaceIfNotEdited(NexusBox, metadata.NexusId?.ToString());
+        }
+        finally
+        {
+            _applyingMetadata = false;
+        }
+    }
+
+    /// <summary>字段未被用户手工编辑且新值非空时回填。</summary>
+    private void ReplaceIfNotEdited(TextBox box, string? value)
+    {
+        if (_editedMetadataFields.Contains(box) || string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        box.Text = value;
     }
 
     private void BuildFomod(FomodConfig? fomod)
@@ -522,7 +594,7 @@ public sealed partial class InstallDialog : ContentDialog
 
         _manualMode = ManualSwitch.IsOn;
         GroupsPanel.Visibility = _manualMode ? Visibility.Collapsed : Visibility.Visible;
-        VariantBox.Visibility = !_manualMode && _hasVariants ? Visibility.Visible : Visibility.Collapsed;
+        VariantsPanel.Visibility = !_manualMode && _hasVariants ? Visibility.Visible : Visibility.Collapsed;
         ManualPanel.Visibility = _manualMode ? Visibility.Visible : Visibility.Collapsed;
         ManualActionBar.Visibility = _manualMode ? Visibility.Visible : Visibility.Collapsed;
         if (_manualMode)
@@ -782,10 +854,10 @@ public sealed partial class InstallDialog : ContentDialog
                 return;
             }
         }
-        else if (_hasVariants && VariantBox.SelectedItem is not PackageVariant)
+        else if (_hasVariants && SelectedVariants().Count == 0)
         {
             args.Cancel = true;
-            ShowError("请选择一个变体");
+            ShowError("请至少选择一个变体");
             return;
         }
 

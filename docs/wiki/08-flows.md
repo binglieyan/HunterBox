@@ -52,7 +52,7 @@ OnRootLoaded（首帧后）
        - 名称必填且同游戏不能重名
        - 分类/版本/作者/NexusId/来源/描述
        - FOMOD 按步骤分组（必选锁定/推荐/单选/至少选一/依赖可见性）
-       - 多组件变体单选
+       - 多组件变体多选（默认第一个，可同时勾选多个合并安装）
        - 手动文件树（多根 + 安装前缀）
   → CaptureCommitRequest（UI 线程取快照）
   → OperationRunner（后台）→ InstallStaging.Commit

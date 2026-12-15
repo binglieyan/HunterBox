@@ -204,20 +204,32 @@ internal sealed class InstallPlan : IDisposable
     }
 
     /// <summary>按文件选择/根目录/安装前缀规划一次普通安装。</summary>
-    /// <exception cref="InvalidOperationException">一个文件都没选中。</exception>
+    /// <param name="selectedFiles">限定要安装的文件集合；为 <see langword="null"/> 时安装全部。</param>
+    /// <param name="metadata">覆盖元数据。</param>
+    /// <param name="rootDirectory">单个安装根目录。</param>
+    /// <param name="installPrefix">安装前缀。</param>
+    /// <param name="rootDirectories">多根安装。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="explicitFileSelection">
+    /// 是否为「用户在文件树里显式勾选文件」：仅此时允许预览图/截图作为真实资源安装；
+    /// 变体/分组等内部文件子集规划必须保持默认 <see langword="false"/>。
+    /// </param>
+    /// <exception cref="InvalidOperationException">一个文件都没选中或目标路径重复。</exception>
     internal InstallCopyPlan PlanSelection(
         IReadOnlyCollection<string>? selectedFiles,
         ModMetadata? metadata,
         string? rootDirectory,
         string? installPrefix,
         IReadOnlyCollection<string>? rootDirectories,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool explicitFileSelection = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        bool explicitSelection = selectedFiles is not null;
+        bool restrictToSelection = selectedFiles is not null;
+        bool allowPreview = explicitFileSelection && restrictToSelection;
         // 选择集合先建 HashSet：Where(Files.Contains) 会退化成 O(选择数 × 包文件数)（P-04）。
         HashSet<string> available = new(Files, StringComparer.OrdinalIgnoreCase);
-        List<string> selected = explicitSelection
+        List<string> selected = restrictToSelection
             ? [.. selectedFiles!.Select(PackageInspector.Normalize).Where(available.Contains)]
             : [.. Files];
 
@@ -231,6 +243,7 @@ internal sealed class InstallPlan : IDisposable
         string prefix = NormalizeSegment(installPrefix);
         string? preview = PreviewRelativePath;
         List<(string Source, string Target)> planned = [];
+        HashSet<string> plannedTargets = new(StringComparer.OrdinalIgnoreCase);
         foreach (string file in selected)
         {
             string? relative = StripRoot(file, roots);
@@ -242,13 +255,13 @@ internal sealed class InstallPlan : IDisposable
             string target = prefix.Length == 0 ? relative : prefix + "/" + relative;
 
             // 排除清单：modinfo.ini 与 FOMOD 配置始终排除；预览图/截图默认排除，用户显式勾选时安装。
-            if (PackageFilters.ShouldExclude(relative, allowPreview: explicitSelection))
+            if (PackageFilters.ShouldExclude(relative, allowPreview: allowPreview))
             {
                 continue;
             }
 
             // 用户显式勾选的文件优先：即使自动识别为预览图，也尊重用户选择（元数据仍硬排除）。
-            if (!explicitSelection
+            if (!allowPreview
                 && preview is not null
                 && string.Equals(file, preview, StringComparison.OrdinalIgnoreCase))
             {
@@ -257,7 +270,15 @@ internal sealed class InstallPlan : IDisposable
 
             // 安装前缀来自用户输入：只有拼过前缀时才需要重新校验/规范化（拒绝 .. / 绝对路径）；
             // 没有前缀时 target 就是包内已规范化的相对路径，跳过每条目重复规范化（P-29）。
-            planned.Add((file, prefix.Length == 0 ? relative : BoxPaths.NormalizeRelative(target)));
+            string normalizedTarget = prefix.Length == 0 ? relative : BoxPaths.NormalizeRelative(target);
+            if (!plannedTargets.Add(normalizedTarget))
+            {
+                // 不同变体/根目录剥离后落到同一安装路径时必须在写盘前拒绝，不能静默覆盖。
+                throw new InvalidOperationException(
+                    $"所选文件映射到重复的安装目标：{normalizedTarget}（请勿同时选择包含同名文件的变体或根目录）");
+            }
+
+            planned.Add((file, normalizedTarget));
         }
 
         if (planned.Count == 0)
@@ -280,36 +301,73 @@ internal sealed class InstallPlan : IDisposable
             [.. Inspection.Warnings]);
     }
 
-    /// <summary>规划「只安装某个变体」：去掉变体根目录前缀。</summary>
-    /// <exception cref="InvalidOperationException">变体不存在或没有文件。</exception>
-    internal InstallCopyPlan PlanVariant(
-        PackageVariant variant,
+    /// <summary>规划安装所选的一个或多个变体：合并所选变体目录下的文件并去掉各自变体根前缀。</summary>
+    /// <param name="variants">选中的变体（至少一个；重复根按第一个处理）。</param>
+    /// <param name="metadata">覆盖元数据；为 <see langword="null"/> 时合并所选变体元数据。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>安装计划。</returns>
+    /// <exception cref="InvalidOperationException">未选择变体、变体不存在或所选变体没有文件。</exception>
+    internal InstallCopyPlan PlanVariants(
+        IReadOnlyList<PackageVariant> variants,
         ModMetadata? metadata,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(variant);
-
-        IReadOnlyList<PackageVariant> all = Variants;
-        if (!all.Any(v => string.Equals(v.Root, variant.Root, StringComparison.OrdinalIgnoreCase)))
+        ArgumentNullException.ThrowIfNull(variants);
+        if (variants.Count == 0)
         {
-            throw new InvalidOperationException("变体不存在于该包中");
+            throw new InvalidOperationException("至少需要选择一个变体");
         }
 
-        List<string> selected = [.. Files.Where(f =>
-            f.StartsWith(variant.Root + "/", StringComparison.OrdinalIgnoreCase))];
+        IReadOnlyList<PackageVariant> all = Variants;
+        List<PackageVariant> selectedVariants = [];
+        List<string> roots = [];
+        foreach (PackageVariant variant in variants)
+        {
+            ArgumentNullException.ThrowIfNull(variant);
+            PackageVariant? known = all.FirstOrDefault(v =>
+                string.Equals(v.Root, variant.Root, StringComparison.OrdinalIgnoreCase));
+            if (known is null)
+            {
+                throw new InvalidOperationException("变体不存在于该包中");
+            }
+
+            if (selectedVariants.Any(chosen => string.Equals(chosen.Root, known.Root, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            if (selectedVariants.Any(chosen => RootsOverlap(chosen.Root, known.Root)))
+            {
+                throw new InvalidOperationException(
+                    $"所选变体目录互相包含，无法同时安装：{known.Root}（请只选择其中一个变体）");
+            }
+
+            selectedVariants.Add(known);
+            roots.Add(known.Root);
+        }
+
+        List<string> selected = [.. Files.Where(file => roots.Any(root =>
+            file.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase)))];
         if (selected.Count == 0)
         {
-            throw new InvalidOperationException("该变体没有文件");
+            throw new InvalidOperationException("所选变体没有文件");
         }
 
         return PlanSelection(
             selected,
-            metadata ?? variant.Metadata,
-            rootDirectory: variant.Root,
+            metadata ?? PackageVariantMetadata.Merge(selectedVariants),
+            rootDirectory: null,
             installPrefix: null,
-            rootDirectories: null,
-            cancellationToken);
+            rootDirectories: roots,
+            cancellationToken,
+            explicitFileSelection: false);
     }
+
+    /// <summary>判断两个变体根目录是否互相包含（相同根由调用方先去重，不视为嵌套）。</summary>
+    private static bool RootsOverlap(string left, string right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase)
+        || right.StartsWith(left + "/", StringComparison.OrdinalIgnoreCase)
+        || left.StartsWith(right + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>按完整 FOMOD 选择状态规划安装（必装文件、可见步骤与条件安装）。</summary>
     /// <exception cref="InvalidOperationException">选择非法或没有可安装文件。</exception>
