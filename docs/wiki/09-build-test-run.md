@@ -40,7 +40,7 @@ dotnet run --project src\HunterBox.App\HunterBox.App.csproj -c Debug -p:Platform
 
 运行后检查：
 
-- 主窗口标题为 `HunterBox v1.5.301 - <当前游戏名>`；
+- 主窗口标题为 `HunterBox v1.5.302 - <当前游戏名>`；
 - 首次启动自动探测 Steam 路径（可用时），创建 `Mods/index.json`、`hunterbox.ini`、`logs/`；
 - 程序目录不可写时，日志出现在 `%LOCALAPPDATA%/HunterBox/logs`。
 

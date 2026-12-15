@@ -17,7 +17,7 @@ dotnet test HunterBox.slnx -c Release
 ```
 
 当前 163 个测试源文件、`[Fact]` 1214 / `[Theory]` 67 / 派生 `[Fact]` 80（共 1361 个测试方法）；
-当前版本 v1.5.301 的运行计数不再写入仓库文档（CHANGELOG 已移除），需要时直接看 `dotnet test` 输出。
+当前版本 v1.5.302 的运行计数不再写入仓库文档（CHANGELOG 已移除），需要时直接看 `dotnet test` 输出。
 
 ## 2. 测试支撑设施
 
