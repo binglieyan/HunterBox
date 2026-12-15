@@ -66,41 +66,29 @@ internal static class PackageFilters
         return false;
     }
 
-    /// <summary>当前指纹算法版本前缀；旧版本记录没有前缀，按旧算法单独比较。</summary>
-    private const string FingerprintVersionPrefix = "v2:";
+    /// <summary>当前指纹算法版本前缀；重复安装检测只比较带该前缀的记录。</summary>
+    private const string FingerprintVersionPrefix = "v3:";
 
     /// <summary>按「相对路径 + 文件大小」计算包指纹；关键文件额外纳入内容哈希，用于识别重复安装。</summary>
     /// <remarks>
-    /// 只比路径/大小时，同尺寸但内容不同的 pak/dll/lua 会被误判为重复安装（C-12）；
-    /// 这些关键文件数量少，追加 SHA256 的成本可接受。结果带 <c>v2:</c> 前缀，
-    /// 升级前安装的记录用 <see cref="ComputeLegacyFingerprint"/> 比较。
+    /// 只比路径/大小时，同尺寸但内容不同的 pak/dll/lua 等关键文件会被误判为重复安装（C-12）；
+    /// 这些关键文件数量少，追加 SHA256 的成本可接受。结果带 <c>v3:</c> 前缀；
+    /// 旧版无前缀/<c>v2:</c> 指纹不参与比较（已放弃跨版本兼容）。
     /// </remarks>
     /// <param name="contentRoot">包内容根目录。</param>
     /// <param name="files">包内全部文件（相对路径）。</param>
     /// <param name="fileSystem">文件系统端口（读取文件长度与内容哈希）。</param>
-    /// <returns>稳定指纹（<c>v2:</c> + SHA256 十六进制）。</returns>
+    /// <returns>稳定指纹（<c>v3:</c> + SHA256 十六进制）。</returns>
     internal static string ComputeFingerprint(
         string contentRoot,
         IReadOnlyList<string> files,
         IFileSystem fileSystem) =>
-        FingerprintVersionPrefix + ComputeHash(contentRoot, files, fileSystem, includeKeyHashes: true);
-
-    /// <summary>旧版指纹（只有路径 + 大小，无版本前缀）：仅用于匹配升级前的安装记录。</summary>
-    /// <param name="contentRoot">包内容根目录。</param>
-    /// <param name="files">包内全部文件（相对路径）。</param>
-    /// <param name="fileSystem">文件系统端口（读取文件长度）。</param>
-    /// <returns>旧算法指纹（SHA256 十六进制）。</returns>
-    internal static string ComputeLegacyFingerprint(
-        string contentRoot,
-        IReadOnlyList<string> files,
-        IFileSystem fileSystem) =>
-        ComputeHash(contentRoot, files, fileSystem, includeKeyHashes: false);
+        FingerprintVersionPrefix + ComputeHash(contentRoot, files, fileSystem);
 
     private static string ComputeHash(
         string contentRoot,
         IReadOnlyList<string> files,
-        IFileSystem fileSystem,
-        bool includeKeyHashes)
+        IFileSystem fileSystem)
     {
         IEnumerable<string> lines = files
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
@@ -118,7 +106,7 @@ internal static class PackageFilters
                     size = -1;
                 }
 
-                string hash = includeKeyHashes && size >= 0 && IsKeyFile(f)
+                string hash = size >= 0 && IsKeyFile(f)
                     ? "|" + HashFile(full, fileSystem)
                     : string.Empty;
                 return f + "|" + size + hash;
@@ -130,8 +118,8 @@ internal static class PackageFilters
 
     private static bool IsKeyFile(string relativePath) =>
         relativePath.EndsWith(".pak", StringComparison.OrdinalIgnoreCase)
-        || relativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-        || relativePath.EndsWith(".lua", StringComparison.OrdinalIgnoreCase);
+        || relativePath.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+        || PackageInspector.IsPluginPath(relativePath);
 
     private static string HashFile(string fullPath, IFileSystem fileSystem)
     {

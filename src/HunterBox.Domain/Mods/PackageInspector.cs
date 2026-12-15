@@ -11,7 +11,7 @@
 /// 安装时按包内相对路径原样复制到游戏根目录。旧版本自动补
 /// <c>nativePC</c>/<c>reframework</c> 前缀的做法已移除。
 /// </para>
-/// <para>判定顺序：FOMOD → pak → 已知内容根（散装）→ 仅 Lua → 仅 DLL → 未知。</para>
+/// <para>判定顺序：FOMOD → pak → 已知内容根（散装）→ 仅 Lua → 插件（DLL/ReShade ADDON）→ 未知。</para>
 /// </remarks>
 public static class PackageInspector
 {
@@ -19,6 +19,14 @@ public static class PackageInspector
     public const string ModInfoFileName = "modinfo.ini";
     private const string RootFomodConfig = "moduleconfig.xml";
     private const string StandardFomodConfig = "fomod/moduleconfig.xml";
+
+    /// <summary>
+    /// 作为插件识别的文件扩展名：REFramework 插件 <c>.dll</c>、ASI 插件 <c>.asi</c> 与
+    /// ReShade/RenoDX 插件 <c>.addon64</c>/<c>.addon32</c>（放到游戏根目录由加载器读取）。
+    /// 新增扩展名时，解压器与文件选择器会自动复用本列表；
+    /// 仍需同步拖拽提示、无法识别错误提示、README 与 docs/SPEC 等文案中的扩展名清单。
+    /// </summary>
+    public static IReadOnlyList<string> PluginFileExtensions { get; } = [".dll", ".asi", ".addon64", ".addon32"];
 
     /// <summary>
     /// 内容根/已知 MOD 目录名：安装时不能把这些单层目录当成「压缩包外壳」剥掉。
@@ -72,12 +80,27 @@ public static class PackageInspector
             return new PackageInspection(ModKind.RefScripts, null, hasModInfo, []);
         }
 
-        if (paths.Exists(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+        if (paths.Exists(IsPluginPath))
         {
             return new PackageInspection(ModKind.RefPlugins, null, hasModInfo, []);
         }
 
         return new PackageInspection(ModKind.Unknown, null, hasModInfo, ["无法识别的 MOD 格式"]);
+    }
+
+    /// <summary>判断包内路径是否是作为插件安装的文件（<c>.dll</c> / <c>.asi</c> / <c>.addon64</c> / <c>.addon32</c>）。</summary>
+    /// <param name="relativePath">包内相对路径（允许任意分隔符与大小写）。</param>
+    /// <returns>是插件文件时返回 <see langword="true"/>。</returns>
+    public static bool IsPluginPath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+        {
+            return false;
+        }
+
+        string normalized = relativePath.Replace('\\', '/').Trim();
+        return PluginFileExtensions.Any(extension =>
+            normalized.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>把路径统一成「小写、正斜杠、无前导 <c>./</c>」的形式。</summary>

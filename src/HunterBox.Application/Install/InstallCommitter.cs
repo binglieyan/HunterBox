@@ -21,7 +21,6 @@ internal sealed class InstallCommitter
     private readonly IFileSystem _fileSystem;
     private readonly string _gameId;
     private readonly string _packageFingerprint;
-    private readonly string _legacyPackageFingerprint;
     private readonly string _sourcePath;
     private readonly ModRecord? _reinstallTarget;
     private readonly IClock _clock;
@@ -46,7 +45,6 @@ internal sealed class InstallCommitter
         _fileSystem = fileSystem;
         _gameId = plan.GameId;
         _packageFingerprint = plan.PackageFingerprint;
-        _legacyPackageFingerprint = plan.LegacyPackageFingerprint;
         _sourcePath = plan.SourcePath;
         _reinstallTarget = plan.ReinstallTarget;
         _clock = clock;
@@ -504,10 +502,13 @@ internal sealed class InstallCommitter
                 continue;
             }
 
-            // 升级前的记录没有 v2: 前缀：用同一包的旧算法指纹比较，避免升级后重复安装。
-            bool legacy = !fingerprint.StartsWith("v2:", StringComparison.OrdinalIgnoreCase);
-            string expected = legacy ? _legacyPackageFingerprint : _packageFingerprint;
-            if (string.Equals(fingerprint, expected, StringComparison.OrdinalIgnoreCase))
+            // 只认 v3 指纹：旧版无前缀或 v2: 记录不参与重复安装比较（已知兼容取舍）。
+            if (!fingerprint.StartsWith("v3:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (string.Equals(fingerprint, _packageFingerprint, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException($"这个包已经安装过了：{existing.DisplayName}");
             }

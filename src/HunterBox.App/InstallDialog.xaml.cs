@@ -906,7 +906,7 @@ public sealed partial class InstallDialog : ContentDialog
         ModKind.LooseFiles => "散装 MOD",
         ModKind.PakFiles => "pak MOD",
         ModKind.RefScripts => "REF 脚本",
-        ModKind.RefPlugins => "REF 插件",
+        ModKind.RefPlugins => "插件",
         ModKind.Fomod => "FOMOD",
         ModKind.RefFrameworkItself => "REFramework 本体",
         _ => "未知类型",

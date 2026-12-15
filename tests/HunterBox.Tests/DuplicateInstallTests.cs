@@ -85,11 +85,13 @@ public class DuplicateInstallTests
         Assert.Equal(2, store.Mods.Count);
     }
 
-    [Fact]
-    public void Install_LegacyFingerprintRecord_SamePackage_IsRejected()
+    [Theory]
+    [InlineData("legacy-hash")]
+    [InlineData("v2:0123456789ABCDEF")]
+    public void Install_NonV3FingerprintRecord_IsIgnored(string staleFingerprint)
     {
         using TempDir temp = TempDir.Create();
-        (BoxPaths paths, ModRepository store, ModInstaller installer) = Create(temp);
+        (_, ModRepository store, ModInstaller installer) = Create(temp);
         string zip = ZipBuilder.Create(temp.Path, "legacy.zip", ("natives/a.tex", "same"));
 
         using (InstallStaging staging = installer.Stage(zip))
@@ -97,21 +99,45 @@ public class DuplicateInstallTests
             staging.Commit();
         }
 
-        // 模拟升级前的记录：没有 v2: 前缀、也没有关键文件内容哈希。
+        // 只认 v3：旧版无前缀/v2 指纹不参与重复安装比较。
         ModRecord record = Assert.Single(store.Mods);
-        string filesDirectory = Path.Combine(paths.ModDirectory(record.Id), "files");
-        record.PackageFingerprint = PackageFilters.ComputeLegacyFingerprint(
-            filesDirectory,
-            record.RelativeFiles,
-            HunterBox.Infrastructure.IO.SystemFileSystem.Instance);
+        record.PackageFingerprint = staleFingerprint;
 
-        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() =>
+        InstallResult second;
+        using (InstallStaging staging = installer.Stage(zip))
         {
-            using InstallStaging staging = installer.Stage(zip);
-            staging.Commit();
-        });
-        Assert.Contains("已经安装过了", ex.Message);
-        Assert.Single(store.Mods);
+            second = staging.Commit();
+        }
+
+        Assert.StartsWith("v3:", second.Record.PackageFingerprint);
+        Assert.Equal(2, store.Mods.Count);
+    }
+
+    [Theory]
+    [InlineData("renodx.addon64")]
+    [InlineData("oldmod.asi")]
+    public void Install_SamePathAndSizeDifferentPluginContent_AreBothAccepted(string fileName)
+    {
+        using TempDir temp = TempDir.Create();
+        (_, ModRepository store, ModInstaller installer) = Create(temp);
+        string first = ZipBuilder.Create(temp.Path, "a.zip", ("natives/a.tex", "x"), (fileName, "AAAA"));
+        string second = ZipBuilder.Create(temp.Path, "b.zip", ("natives/a.tex", "x"), (fileName, "BBBB"));
+
+        string firstFingerprint;
+        using (InstallStaging staging = installer.Stage(first))
+        {
+            firstFingerprint = staging.Commit().Record.PackageFingerprint!;
+        }
+
+        string secondFingerprint;
+        using (InstallStaging staging = installer.Stage(second))
+        {
+            secondFingerprint = staging.Commit().Record.PackageFingerprint!;
+        }
+
+        Assert.StartsWith("v3:", firstFingerprint);
+        Assert.NotEqual(firstFingerprint, secondFingerprint);
+        Assert.Equal(2, store.Mods.Count);
     }
 
     [Fact]

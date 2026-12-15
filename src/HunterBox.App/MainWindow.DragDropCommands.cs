@@ -142,7 +142,7 @@ public sealed partial class MainWindow
                         "\n",
                         unit: "个",
                         logFile: AppServices.LogFile)
-                    + "\n\n支持：.zip / .7z / .rar 压缩包、.pak / .lua / .dll 单文件（文件夹拖入=改模型ID）。");
+                    + "\n\n支持：.zip / .7z / .rar 压缩包、.pak / .lua / .dll / .asi / .addon64 / .addon32 单文件（文件夹拖入=改模型ID）。");
             }
 
             // 多文件保留逐个安装（C的改进，不回退为只处理第一个）。

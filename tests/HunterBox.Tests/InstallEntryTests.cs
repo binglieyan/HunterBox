@@ -32,6 +32,9 @@ public class InstallEntryTests
     [InlineData("cool.pak")]
     [InlineData("tweak.lua")]
     [InlineData("plugin.dll")]
+    [InlineData("oldmod.asi")]
+    [InlineData("renodx-mhworld.addon64")]
+    [InlineData("legacy.addon32")]
     public void Classify_BareInstallableFiles_AreSingleFile(string fileName)
     {
         using TempDir temp = TempDir.Create();

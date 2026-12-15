@@ -46,7 +46,7 @@ public sealed class InstallStaging : IDisposable
     /// <summary>是否为「重装/更新」流程（提交时替换已有记录而不是新增）。</summary>
     public bool IsReinstall => _plan.IsReinstall;
 
-    /// <summary>包内容指纹（文件清单 + 大小）。</summary>
+    /// <summary>包内容指纹（文件清单 + 大小 + 关键文件内容哈希，<c>v3:</c> 前缀）。</summary>
     public string PackageFingerprint => _plan.PackageFingerprint;
 
     /// <summary>多目录变体（如 Shop Tweaks）；普通包为空集合。</summary>

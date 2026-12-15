@@ -40,12 +40,12 @@ OnRootLoaded（首帧后）
 
 ```text
 用户点击「添加MOD」/ 拖入压缩包、单文件、文件夹
-  → InstallEntryClassifier.Classify：压缩包/目录/裸 .pak/.lua/.dll/不支持
+  → InstallEntryClassifier.Classify：压缩包/目录/裸 .pak/.lua/.dll/.asi/.addon64/.addon32/不支持
   → OperationRunner.RunAsync（后台 + BusyRing + 取消）
   → ModInstaller.Stage
        1. Temp 解压/复制
        2. 剥单层外壳（natives/reframework 等内容根不剥）
-       3. PackageInspector.Inspect（FOMOD → pak → 内容根 → 仅 Lua → 仅 DLL → Unknown）
+       3. PackageInspector.Inspect（FOMOD → pak → 内容根 → 仅 Lua → 插件（.dll/.asi/.addon64/.addon32）→ Unknown）
        4. 读取 modinfo.ini、预览图、多组件变体、FOMOD 配置
        5. PackageFilters.ComputeFingerprint → 同游戏重复安装检测
   → InstallDialog（UI 线程）
@@ -67,7 +67,7 @@ OnRootLoaded（首帧后）
 失败语义：
 
 - 解压/识别失败：提示「无法识别的 MOD 格式」，不产生记录/目录。
-- 重复包（同游戏文件清单 + 大小指纹相同）：拒绝并提示。
+- 重复包（同游戏 `v3:` 指纹相同，含关键文件内容哈希）：拒绝并提示。
 - 名称非法/重名：`ValidateName` 返回错误，不提交。
 - 提交阶段取消：删除暂存内容，不写记录、不推进落盘 ID。
 - 提交中途失败：只删暂存，不留半成品；ID 已推进但不复用（`IModStore` 约定）。

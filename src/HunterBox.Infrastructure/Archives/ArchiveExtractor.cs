@@ -3,6 +3,7 @@ using System.Text;
 using HunterBox.Application.Common;
 using HunterBox.Domain.Archives;
 using HunterBox.Domain.Layout;
+using HunterBox.Domain.Mods;
 using HunterBox.Infrastructure.Logging;
 using SharpCompress.Archives;
 using SharpCompress.Common;
@@ -617,13 +618,15 @@ public sealed class ArchiveExtractor : IArchiveExtractor
     /// 常见非压缩产物扩展名：只用于跳过魔数探测，避免每个纹理/模型文件都打开一次（P-09）；
     /// 不在此列（含无扩展名）的文件仍按内容识别。
     /// </summary>
-    private static readonly HashSet<string> NonArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".tex", ".dds", ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif",
-        ".mesh", ".mod3", ".mdf2", ".mot", ".motlist", ".user",
-        ".ini", ".json", ".xml", ".txt", ".md", ".lua", ".dll", ".pak",
-        ".cfg", ".log", ".csv", ".yaml", ".yml",
-    };
+    private static readonly HashSet<string> NonArchiveExtensions = new(
+        [
+            ".tex", ".dds", ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif",
+            ".mesh", ".mod3", ".mdf2", ".mot", ".motlist", ".user",
+            ".ini", ".json", ".xml", ".txt", ".md", ".lua", ".pak",
+            .. PackageInspector.PluginFileExtensions,
+            ".cfg", ".log", ".csv", ".yaml", ".yml",
+        ],
+        StringComparer.OrdinalIgnoreCase);
 
     /// <summary>判断产物是否为嵌套压缩包：白名单/未知扩展名按内容识别，已知非压缩扩展名直接跳过。</summary>
     /// <param name="path">产物文件路径。</param>

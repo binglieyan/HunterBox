@@ -83,11 +83,8 @@ internal sealed class InstallPlan : IDisposable
     /// <summary>是否为「重装/更新」流程（提交时替换已有记录而不是新增）。</summary>
     public bool IsReinstall => _reinstallTarget is not null;
 
-    /// <summary>包内容指纹（文件清单 + 大小）。</summary>
+    /// <summary>包内容指纹（文件清单 + 大小 + 关键文件内容哈希，带 <c>v3:</c> 前缀）。</summary>
     public string PackageFingerprint { get; private init; } = string.Empty;
-
-    /// <summary>旧版包指纹（无版本前缀、无关键文件内容哈希），用于匹配升级前的记录。</summary>
-    public string LegacyPackageFingerprint { get; private init; } = string.Empty;
 
     /// <summary>多目录变体（如 Shop Tweaks）；普通包为空集合。</summary>
     public IReadOnlyList<PackageVariant> Variants { get; private init; } = [];
@@ -125,20 +122,12 @@ internal sealed class InstallPlan : IDisposable
             FomodConfig? fomod = installer.ReadFomod(contentRoot, files);
             ModMetadata suggested = installer.ReadSuggestedMetadata(contentRoot, files, sourcePath, fomod);
 
-            // 旧版指纹要多枚举一遍文件，只有当前游戏仍存在升级前（无 v2: 前缀）记录时才计算。
-            bool needsLegacyFingerprint = store.ModsFor(gameId).Any(static record =>
-                !string.IsNullOrEmpty(record.PackageFingerprint)
-                && !record.PackageFingerprint.StartsWith("v2:", StringComparison.OrdinalIgnoreCase));
-
             return new InstallPlan(
                 store, fileSystem, workDir, contentRoot, files, inspection, suggested, sourcePath, gameId,
                 reinstallTarget)
             {
                 Fomod = fomod,
                 PackageFingerprint = PackageFilters.ComputeFingerprint(contentRoot, files, fileSystem),
-                LegacyPackageFingerprint = needsLegacyFingerprint
-                    ? PackageFilters.ComputeLegacyFingerprint(contentRoot, files, fileSystem)
-                    : string.Empty,
                 PreviewImagePath = FindPreviewImage(contentRoot, files, fomod, fileSystem),
                 Variants = PackageVariantScanner.Scan(files, relative =>
                 {

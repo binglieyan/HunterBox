@@ -105,9 +105,9 @@ public sealed class InstallStaging : IDisposable
 | 类型/方法 | 说明 |
 |---|---|
 | `PackageFilters.ShouldExclude(path, previewPath, allowPreview)` | 排除 `modinfo.ini`、FOMOD 配置、预览图/截图（用户显式勾选时允许图片作为真实资源） |
-| `PackageFilters.ComputeFingerprint(contentRoot, files, fileSystem)` | 「相对路径 + 文件大小」SHA-256，用于同游戏重复安装检测 |
+| `PackageFilters.ComputeFingerprint(contentRoot, files, fileSystem)` | 「相对路径 + 文件大小」SHA-256，关键文件追加内容哈希，带 `v3:` 前缀；用于同游戏重复安装检测（只比较 v3 指纹） |
 | `PackageVariantScanner.Scan(files, readFile, gameId)` | 根下多个子目录各是一套安装：优先看子目录 `modinfo.ini`，否则看子目录能否被 `PackageInspector` 识别；至少两个变体才返回 |
-| `InstallEntryClassifier.Classify(path, fileSystem)` | 目录 → 目录流程；压缩包 → 安装；裸 `.pak`/`.lua`/`.dll` → 单文件；其它 → 不支持 |
+| `InstallEntryClassifier.Classify(path, fileSystem)` | 目录 → 目录流程；压缩包 → 安装；裸 `.pak`/`.lua`/`.dll`/`.asi`/`.addon64`/`.addon32` → 单文件；其它 → 不支持 |
 | `InstallSourceArchiver.Archive(paths, fileSystem, sourcePath, displayName, mode)` | 把原始安装包复制/移动到 `<Root>/Download/<显示名>.<ext>`；重名追加 `(2)(3)`；`.tmp` + 改名，失败只 warning |
 | `InstallSourceLocator.FindExisting(record, fileSystem)` | 重装优先用记录里的安装源；缺失再让用户选包 |
 

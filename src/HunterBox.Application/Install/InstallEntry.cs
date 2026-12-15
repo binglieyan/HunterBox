@@ -1,5 +1,6 @@
 ﻿using HunterBox.Application.Common;
 using HunterBox.Domain.Archives;
+using HunterBox.Domain.Mods;
 
 namespace HunterBox.Application.Install;
 
@@ -12,7 +13,7 @@ public enum InstallEntryKind
     /// <summary>压缩包（按内容魔数识别，不依赖扩展名）。</summary>
     Archive,
 
-    /// <summary>可单独安装的裸文件（.pak/.lua/.dll 等，「全部件」路径）。</summary>
+    /// <summary>可单独安装的裸文件（.pak/.lua/插件等，「全部件」路径）。</summary>
     SingleFile,
 
     /// <summary>文件存在但读不出来（被占用/权限不足）；与「类型不支持」区分，提示用户重试。</summary>
@@ -29,13 +30,13 @@ public sealed record InstallEntryDecision(string Path, InstallEntryKind Kind);
 
 /// <summary>
 /// 安装入口的条目分类（纯逻辑，便于单测）：目录 → 目录流程；压缩包 → 安装；
-/// 裸 .pak/.lua/.dll → 单文件安装；其它 → 提示不支持。
+/// 裸 .pak/.lua/.dll/.asi/.addon64/.addon32 → 单文件安装；其它 → 提示不支持。
 /// </summary>
 public static class InstallEntryClassifier
 {
     /// <summary>可以直接作为裸文件安装的扩展名。</summary>
     public static IReadOnlyList<string> InstallableSingleFileExtensions { get; } =
-        [".pak", ".lua", ".dll"];
+        [".pak", ".lua", .. PackageInspector.PluginFileExtensions];
 
     /// <summary>分类单个条目。</summary>
     /// <param name="path">条目路径。</param>

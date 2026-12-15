@@ -12,7 +12,7 @@ public enum ModKind
     /// <summary>只含 <c>.lua</c> 脚本；按包内路径安装，不自动创建 autorun。</summary>
     RefScripts,
 
-    /// <summary>只含 <c>.dll</c> 插件；按包内路径安装，不自动创建插件目录。</summary>
+    /// <summary>只含插件文件（<c>.dll</c>/<c>.asi</c>/<c>.addon64</c>/<c>.addon32</c>）；按包内路径安装，不自动创建插件目录。</summary>
     RefPlugins,
 
     /// <summary>包内含 <c>.pak</c> 文件，交给 pak 放置规则处理。</summary>

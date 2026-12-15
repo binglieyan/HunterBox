@@ -125,7 +125,7 @@ HunterBox根目录是程序所在目录（`AppContext.BaseDirectory`）。布局
 
 | 功能 | 入口 | 核心用例 |
 |---|---|---|
-| 安装包/文件夹/裸 `.pak`/`.lua`/`.dll` | 主窗口「添加MOD」、拖拽 | `ModInstaller.Stage` + `InstallStaging.Commit` |
+| 安装包/文件夹/裸 `.pak`/`.lua`/`.dll`/`.asi`/`.addon64`/`.addon32` | 主窗口「添加MOD」、拖拽 | `ModInstaller.Stage` + `InstallStaging.Commit` |
 | 重装 / 用新包更新 | 右键菜单 / 按钮 | `ModInstaller.StageReinstall`（保留 Id/Index/GameId） |
 | 启用 / 禁用 / 重新复制 | 行勾选、按钮、批量 | `ModActivationService` + `ModBatchActivator` |
 | pak 编号稳定化 | 「自动修正PAK」设置 | `PakPlanner` / `PakNumbering` / `PakMountService` |

@@ -131,7 +131,7 @@ public sealed record GameProfile(
 | `Unknown` | 无法识别，安装应拒绝 |
 | `LooseFiles` | 带已知内容根（`natives`/`reframework`/`nativepc`/`pl`/`wp` 等）的散装 MOD |
 | `RefScripts` | 只含 `.lua`，按包内路径安装 |
-| `RefPlugins` | 只含 `.dll`，按包内路径安装 |
+| `RefPlugins` | 只含插件文件（`.dll`/`.asi`/`.addon64`/`.addon32`），按包内路径安装（根级插件落到游戏根目录） |
 | `PakFiles` | 包内含 `.pak`；根层 pak 交给 pak 放置规则，其余按散装处理 |
 | `RefFrameworkItself` | 历史分类；新包按普通散装文件安装 |
 | `Fomod` | FOMOD 包，需要用户选择组件 |
@@ -144,7 +144,7 @@ FOMOD（fomod/ModuleConfig.xml 或根 ModuleConfig.xml）
   → 包内任意 .pak
   → 已知内容根（natives / reframework / nativepc / pl / wp / plugins / autorun）
   → 含 .lua
-  → 含 .dll
+  → 含 .dll / .asi / .addon64 / .addon32 插件文件
   → Unknown
 ```
 

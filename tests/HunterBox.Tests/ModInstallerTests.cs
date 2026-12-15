@@ -1,9 +1,12 @@
-﻿using HunterBox.Application.Install;
+﻿using HunterBox.Application.Activation;
+using HunterBox.Application.Install;
+using HunterBox.Application.Mount;
 using HunterBox.Domain.Layout;
 using HunterBox.Domain.Mods;
+using HunterBox.Domain.Paks;
 using HunterBox.Infrastructure.Archives;
+using HunterBox.Infrastructure.Paks;
 using HunterBox.Infrastructure.Storage;
-using HunterBox.Application.Mount;
 
 namespace HunterBox.Tests;
 
@@ -32,6 +35,62 @@ public class ModInstallerTests
         InstallResult result = staging.Commit();
 
         Assert.Equal(clock.UtcNow, result.Record.InstalledAt);
+    }
+
+    [Theory]
+    [InlineData("renodx-mhworld.addon64")]
+    [InlineData("legacy.addon32")]
+    [InlineData("oldmod.asi")]
+    public void Install_PluginFile_InstallsAtGameRootAndEnables(string fileName)
+    {
+        using TempDir temp = TempDir.Create();
+        TestBox<ModRepository> box = TestBox.Create(temp);
+        ModInstaller installer = new(
+            box.Paths, box.Store, new ArchiveExtractor(), HunterBox.Infrastructure.IO.SystemFileSystem.Instance, box.Game.Id);
+        string source = Path.Combine(temp.Path, fileName);
+        File.WriteAllText(source, "addon-bytes");
+        InstallResult result;
+        using (InstallStaging staging = installer.Stage(source))
+        {
+            result = staging.Commit();
+        }
+
+        Assert.Equal(ModKind.RefPlugins, result.Record.Kind);
+        Assert.Equal([fileName], result.Record.RelativeFiles);
+        Assert.Equal(
+            "addon-bytes",
+            File.ReadAllText(Path.Combine(box.Paths.FilesDirectory(result.Record.Id), fileName)));
+
+        ModActivationService activation = new(
+            box.Paths,
+            box.Store,
+            box.GameRoot,
+            box.Game,
+            new FileContentFingerprint(),
+            new ActivationOptions { FileSystem = HunterBox.Infrastructure.IO.SystemFileSystem.Instance });
+        activation.Enable(result.Record, PakNamingMode.PatchNumbered);
+
+        Assert.Equal("addon-bytes", File.ReadAllText(Path.Combine(box.GameRoot, fileName)));
+    }
+
+    [Fact]
+    public void Install_ZipWithAddon64Plugin_IsRecognizedAndInstalledAtRoot()
+    {
+        using TempDir temp = TempDir.Create();
+        (BoxPaths paths, ModRepository repository, ModInstaller installer) = CreateBox(temp);
+        string zip = ZipBuilder.Create(temp.Path, "renodx.zip", ("renodx-mhworld.addon64", "addon-bytes"));
+        InstallResult result;
+        using (InstallStaging staging = installer.Stage(zip))
+        {
+            result = staging.Commit();
+        }
+
+        Assert.Equal(ModKind.RefPlugins, result.Record.Kind);
+        Assert.Equal(["renodx-mhworld.addon64"], result.Record.RelativeFiles);
+        Assert.Equal(
+            "addon-bytes",
+            File.ReadAllText(Path.Combine(paths.FilesDirectory(result.Record.Id), "renodx-mhworld.addon64")));
+        Assert.Single(repository.Mods);
     }
 
     [Fact]

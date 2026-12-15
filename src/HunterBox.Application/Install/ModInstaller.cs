@@ -136,7 +136,7 @@ public sealed class ModInstaller
             {
                 throw new InvalidDataException(
                     "无法识别的 MOD 格式：请确认压缩包里有 natives/reframework/nativePC/weapon 等游戏目录，"
-                    + "或包含 modinfo.ini / FOMOD 配置 / .pak 文件。");
+                    + "或包含 modinfo.ini / FOMOD 配置 / .pak / .lua / .dll / .asi / .addon64 / .addon32 文件。");
             }
 
             return (workDir, contentRoot, files, inspection);
@@ -148,7 +148,7 @@ public sealed class ModInstaller
         }
     }
 
-    /// <summary>压缩包解压；不是压缩包的单文件（裸 .pak/.lua/.dll 等）直接复制进内容根。</summary>
+    /// <summary>压缩包解压；不是压缩包的单文件（裸 .pak/.lua/插件等）直接复制进内容根。</summary>
     private string InstallSingleSource(
         string sourcePath,
         string workDir,

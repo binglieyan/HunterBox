@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml;
+﻿using HunterBox.Application.Install;
+using Microsoft.UI.Xaml;
 using Windows.Storage.Pickers;
 
 namespace HunterBox.App;
@@ -76,10 +77,12 @@ internal static class DialogPickers
         picker.FileTypeFilter.Add(".zip");
         picker.FileTypeFilter.Add(".7z");
         picker.FileTypeFilter.Add(".rar");
-        // 裸 .pak / REF 脚本/插件单文件安装，最后放「全部文件」。
-        picker.FileTypeFilter.Add(".pak");
-        picker.FileTypeFilter.Add(".lua");
-        picker.FileTypeFilter.Add(".dll");
+        // 裸 .pak / 脚本 / 插件单文件安装，扩展名清单与入口分类共用同一来源；最后放「全部文件」。
+        foreach (string extension in InstallEntryClassifier.InstallableSingleFileExtensions)
+        {
+            picker.FileTypeFilter.Add(extension);
+        }
+
         picker.FileTypeFilter.Add("*");
 
         // 首次打开定位下载目录（HunterBox Download 归档也在这里）。

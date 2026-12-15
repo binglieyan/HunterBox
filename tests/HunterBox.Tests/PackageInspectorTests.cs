@@ -105,6 +105,39 @@ public class PackageInspectorTests
     }
 
     [Fact]
+    public void AddonPlugins_AreRecognizedAsRefPlugins()
+    {
+        PackageInspection addon64 = PackageInspector.Inspect(["renodx-mhworld.addon64"], "mhws");
+        PackageInspection addon32 = PackageInspector.Inspect(["legacy.addon32"], "mhw");
+        PackageInspection asi = PackageInspector.Inspect(["oldmod.asi"], "mhw");
+        PackageInspection nested = PackageInspector.Inspect(["renodx/renodx-mhworld.addon64"], "mhws");
+
+        Assert.Equal(ModKind.RefPlugins, addon64.Kind);
+        Assert.Null(addon64.TargetDirectory);
+        Assert.Equal(ModKind.RefPlugins, addon32.Kind);
+        Assert.Null(addon32.TargetDirectory);
+        Assert.Equal(ModKind.RefPlugins, asi.Kind);
+        Assert.Null(asi.TargetDirectory);
+        Assert.Equal(ModKind.RefPlugins, nested.Kind);
+        Assert.Null(nested.TargetDirectory);
+        Assert.True(PackageInspector.IsPluginPath("renodx-mhworld.addon64"));
+        Assert.True(PackageInspector.IsPluginPath("oldmod.asi"));
+        Assert.False(PackageInspector.IsPluginPath("readme.txt"));
+    }
+
+    [Theory]
+    [InlineData("RENODX.ADDON64", true)]
+    [InlineData("dir/renodx.Addon32", true)]
+    [InlineData("plugins/OLD.ASI", true)]
+    [InlineData("foo.addon64.txt", false)]
+    [InlineData("foo.addon", false)]
+    [InlineData("foo.asi.txt", false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    public void IsPluginPath_CaseAndNearMisses(string path, bool expected) =>
+        Assert.Equal(expected, PackageInspector.IsPluginPath(path));
+
+    [Fact]
     public void RefPlugins_UsePackagePathDirectly()
     {
         PackageInspection result = PackageInspector.Inspect(["firstnatives.dll"]);
